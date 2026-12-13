@@ -1,0 +1,15 @@
+[Unit]
+Description=Shaxsiy AI yordamchi (Telegram userbot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/personal_ai_assistant
+ExecStart=/home/ubuntu/personal_ai_assistant/.venv/bin/python -m assistant
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

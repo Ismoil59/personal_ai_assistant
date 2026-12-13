@@ -1,0 +1,7 @@
+telethon>=1.46,<2
+cryptg>=0.4
+anthropic>=2.20
+httpx>=0.28
+APScheduler>=3.11,<4
+python-dotenv>=1.0
+tzdata>=2024.1
