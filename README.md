@@ -1,0 +1,134 @@
+# Shaxsiy AI yordamchi (Telegram)
+
+Telegram akkauntingiz nomidan ishlaydigan yordamchi. Unga matn yoki ovozli xabar yuborasiz,
+u nima qilish kerakligini tushunadi va bajaradi:
+
+- **Vazifa topshirish.** "Alisherga ertaga soat 3 gacha hisobotni tayyorlashni ayt" deysiz.
+  Yordamchi Alisherni kontaktlaringiz va chatlaringiz orasidan topadi, u bilan avvalgi yozishmani
+  o'qiydi, **o'sha chatda qaysi tilda yozishilgan bo'lsa o'sha tilda** xabar yozadi, sifat nazoratidan
+  o'tkazadi va sizning nomingizdan **ovozli xabar** (ElevenLabs) qilib yuboradi.
+- **Eslatmalar.**
+  - Vaqti aytilmagan vazifa: o'sha kuni ertalab (standart 08:00) eslatiladi.
+  - Vaqti aytilgan vazifa: 10 daqiqa oldin eslatiladi.
+  - Har kuni soat 21:00 da (Toshkent vaqti) ertangi vazifalar ro'yxati yuboriladi.
+  - Ishchiga berilgan vazifa bo'yicha ishchining o'ziga ham eslatma boradi (o'chirish mumkin).
+- **Ishchilar tarixi.** "Alisherga oxirgi qanday vazifalar berilgan?" deb so'rasangiz, ro'yxatni ko'rsatadi.
+  Ishchi sizga `/vazifalar` deb yozsa, unga oxirgi vazifalari avtomatik ko'rsatiladi.
+- **Savollarga javob.** Oddiy savollarga Claude javob beradi.
+- **Shaxsiy eslatmalar.** "Ertaga soat 10 da bankka borishimni eslat".
+- **Holatni o'zgartirish.** "#5 bajarildi", "#7 ni bekor qil", "bugungi vazifalar", "ertangi vazifalar".
+
+## Qanday ishlaydi
+
+| Qism | Vazifasi |
+|---|---|
+| Telethon (userbot) | Sizning akkauntingizga ulanadi, xabarlar **sizning nomingizdan** ketadi |
+| Boshqaruv boti (ixtiyoriy) | Buyruqlarni shu botga yozasiz; tasdiqlash tugmalari chiqadi. Bot bo'lmasa — "Saqlangan xabarlar" (Saved Messages) ishlatiladi |
+| Claude API | Buyruqni tushunish, xabar yozish, tilni aniqlash, sifat nazorati, savollarga javob |
+| ElevenLabs | Ovozli buyruqni matnga o'girish (STT) va ishchiga ovozli xabar (TTS) |
+| SQLite | Vazifalar va tarix (`data/assistant.db`) |
+| APScheduler | Eslatmalar va kechki ro'yxat |
+
+Standart holatda yordamchi ishchiga yuborishdan oldin sizga **qoralamani ko'rsatadi** va
+"✅ Yuborish" / "❌ Bekor" (yoki `ha` / `yo'q`) javobingizni kutadi. `.env` da `SEND_POLICY=auto`
+qilsangiz, sifat nazoratidan o'tgan xabarlar darhol yuboriladi.
+
+## Kerakli narsalar
+
+1. **Telegram API**: [my.telegram.org](https://my.telegram.org) → API development tools → `api_id`, `api_hash`.
+2. **Telefon raqam** (birinchi ishga tushirishda Telegram'dan kod keladi).
+3. **Boshqaruv boti tokeni** (ixtiyoriy): @BotFather → `/newbot`. Ishga tushirgandan keyin botga `/start` yozing.
+4. **Claude API kaliti**: [console.anthropic.com](https://console.anthropic.com) → API Keys.
+   Kalit `sk-ant-api03-...` bilan boshlanadi. claude.ai obunasi (Pro/Max) API kaliti emas —
+   API alohida, ishlatilgan hajmga qarab to'lanadi.
+5. **ElevenLabs API kaliti** va **ovoz ID si** (`ELEVENLABS_VOICE_ID`): elevenlabs.io → Voices.
+   O'z ovozingizni klonlab, o'sha ID ni qo'ysangiz, ishchilar sizning ovozingizni eshitadi.
+   O'zbek tili uchun `eleven_v3` modeli tavsiya etiladi.
+
+## Sozlash
+
+```bash
+git clone https://github.com/Ismoil59/personal_ai_assistant.git
+cd personal_ai_assistant
+cp .env.example .env
+nano .env        # kalitlarni shu yerga yozing
+```
+
+> ⚠️ `.env` va `data/` papkasini (unda `userbot.session` bor) hech kimga bermang va git'ga qo'shmang.
+> Session fayli akkauntingizga to'liq kirish huquqini beradi. `.gitignore` ularni allaqachon chiqarib tashlaydi.
+
+## Ishga tushirish
+
+### 1-variant: o'z kompyuteringizda (eng oddiy)
+
+Python 3.11+ kerak.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python -m assistant
+```
+
+Birinchi marta telefon raqamingizga kelgan kodni (va 2 bosqichli parol bo'lsa, parolni) terminalga kiritasiz.
+Keyingi safar so'ramaydi. Kompyuter yoqiq va internet bor ekan, yordamchi ishlaydi — kompyuter
+o'chsa, eslatmalar ham to'xtaydi.
+
+### 2-variant: bepul server (24/7) — Oracle Cloud Free Tier
+
+1. [oracle.com/cloud/free](https://www.oracle.com/cloud/free/) da ro'yxatdan o'ting, "Always Free" Ubuntu VM yarating.
+2. SSH orqali kiring va Docker o'rnating:
+   ```bash
+   sudo apt update && sudo apt install -y docker.io docker-compose-v2 git
+   sudo usermod -aG docker $USER && newgrp docker
+   ```
+3. Loyihani yuklab, `.env` ni to'ldiring (yuqoridagi "Sozlash").
+4. Birinchi marta interaktiv ishga tushirib, Telegram kodini kiriting:
+   ```bash
+   docker compose run --rm assistant
+   ```
+   "Yordamchi ishga tushdi" xabari kelgach `Ctrl+C` bosing.
+5. Doimiy ishga tushiring:
+   ```bash
+   docker compose up -d
+   docker compose logs -f      # loglarni ko'rish
+   ```
+
+Docker'siz variant uchun `deploy/personal-assistant.service` (systemd) faylidan foydalaning:
+yo'llarni moslang, `/etc/systemd/system/` ga nusxalang va `sudo systemctl enable --now personal-assistant`.
+
+### Claude'ning o'zida ishlatsa bo'ladimi?
+
+Yo'q. Claude suhbati 24/7 ishlaydigan dastur emas: u Telegram'dagi yangi xabarlarni kutib tura olmaydi
+va 21:00 dagi eslatmani o'zi yubora olmaydi. Shuning uchun dastur doim yoqiq kompyuter yoki serverda
+turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya" vazifasini bajaradi.
+
+## Sozlamalar (`.env`)
+
+| O'zgaruvchi | Standart | Izoh |
+|---|---|---|
+| `SEND_POLICY` | `confirm` | `confirm` — avval sizga qoralama; `auto` — sifat nazoratidan o'tsa darhol yuboradi |
+| `DELIVERY_MODE` | `voice` | `voice`, `text` yoki `both` |
+| `MORNING_REMINDER_TIME` | `08:00` | Vaqtsiz vazifalar uchun ertalabki eslatma |
+| `DAILY_DIGEST_TIME` | `21:00` | Ertangi vazifalar ro'yxati |
+| `REMIND_BEFORE_MINUTES` | `10` | Vaqtli vazifadan necha daqiqa oldin |
+| `REMIND_ASSIGNEES` | `true` | Ishchilarning o'ziga ham eslatma yuborish |
+| `WORKER_TASKS_COMMAND` | `true` | Ishchi `/vazifalar` yozsa javob berish |
+| `DEFAULT_LANGUAGE` | `uz` | Chat tarixi bo'lmasa ishlatiladigan til |
+| `CLAUDE_MODEL` | `claude-opus-5-5` | Claude modeli |
+| `TIMEZONE` | `Asia/Tashkent` | Vaqt zonasi |
+
+## Xavfsizlik va ogohlantirishlar
+
+- Userbot — bu sizning shaxsiy akkauntingiz. Telegram qoidalariga ko'ra spam yoki ommaviy xabar yuborish
+  akkaunt bloklanishiga olib kelishi mumkin. Yordamchi faqat siz bergan buyruq bo'yicha yozadi.
+- Kalitlaringiz biror joyda (chat, skrinshot) oshkor bo'lgan bo'lsa, ularni yangilang:
+  Telegram bot tokeni — @BotFather `/revoke`; ElevenLabs va Claude kalitlari — o'z saytlarida.
+- Telegram "Faol seanslar" (Settings → Devices) ro'yxatida yordamchi seansini ko'rasiz va xohlagan payt o'chira olasiz.
+
+## Testlar
+
+```bash
+pip install pytest
+python -m pytest
+```
