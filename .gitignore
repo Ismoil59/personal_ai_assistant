@@ -1,0 +1,16 @@
+# Maxfiy ma'lumotlar — HECH QACHON commit qilmang
+.env
+*.env
+!.env.example
+*.session
+*.session-journal
+
+# Ma'lumotlar bazasi va vaqtinchalik fayllar
+data/
+*.db
+*.sqlite3
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
