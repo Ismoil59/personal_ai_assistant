@@ -38,9 +38,8 @@ qilsangiz, sifat nazoratidan o'tgan xabarlar darhol yuboriladi.
 1. **Telegram API**: [my.telegram.org](https://my.telegram.org) → API development tools → `api_id`, `api_hash`.
 2. **Telefon raqam** (birinchi ishga tushirishda Telegram'dan kod keladi).
 3. **Boshqaruv boti tokeni** (ixtiyoriy): @BotFather → `/newbot`. Ishga tushirgandan keyin botga `/start` yozing.
-4. **Claude API kaliti**: [console.anthropic.com](https://console.anthropic.com) → API Keys.
-   Kalit `sk-ant-api03-...` bilan boshlanadi. claude.ai obunasi (Pro/Max) API kaliti emas —
-   API alohida, ishlatilgan hajmga qarab to'lanadi.
+4. **Claude API kaliti** (`ANTHROPIC_API_KEY`): Anthropic API'ga kirish beradigan kalit
+   (masalan [console.anthropic.com](https://console.anthropic.com) → API Keys).
 5. **ElevenLabs API kaliti** va **ovoz ID si** (`ELEVENLABS_VOICE_ID`): elevenlabs.io → Voices.
    O'z ovozingizni klonlab, o'sha ID ni qo'ysangiz, ishchilar sizning ovozingizni eshitadi.
    O'zbek tili uchun `eleven_v3` modeli tavsiya etiladi.

@@ -145,7 +145,7 @@ class Claude:
             )
         except anthropic.AuthenticationError as e:
             raise ClaudeError(
-                "Claude API kaliti noto'g'ri. console.anthropic.com dan 'sk-ant-api03-...' kalit oling."
+                "Claude API kaliti noto'g'ri yoki muddati o'tgan. .env dagi ANTHROPIC_API_KEY ni tekshiring."
             ) from e
         except anthropic.RateLimitError as e:
             raise ClaudeError("Claude API limiti tugadi, birozdan keyin urinib ko'ring.") from e
