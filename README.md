@@ -150,6 +150,7 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `BACKFILL_LIMIT` | `300` | Birinchi ishga tushishda nechta eski xabardan profil tuzilsin |
 | `BACKFILL_VOICE_LIMIT` | `30` | Shulardan nechta ovozli xabar matnga o'girilsin |
 | `PROFILE_UPDATE_EVERY` | `20` | Har nechta xabarda "siz haqingizda" profil yangilansin |
+| `OWNER_VOICE_REPLY` | `ask` | Yordamchi sizga qachon ovozli javob bersin: `ask` ("ovozli qilib o'qib ber" desangiz), `voice_in` (siz ovozli yozsangiz ham), `always` |
 | `MAX_FILES_PER_SUMMARY` | `5` | Fayl agenti bir so'rovda ko'pi bilan nechta fayl o'qisin |
 
 ## Xavfsizlik va ogohlantirishlar

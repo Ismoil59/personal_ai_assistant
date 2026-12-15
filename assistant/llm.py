@@ -37,6 +37,7 @@ COMMAND_SCHEMA: dict[str, Any] = {
                 "cancel_task",      # vazifani bekor qilish
                 "summarize_files",  # chatdagi fayl(lar)ni o'qib, mazmunini aytish
                 "remember",         # egasi "eslab qol" degan fakt
+                "read_aloud",       # yordamchining oldingi javobini ovozli xabar qilib o'qib berish
                 "question",         # oddiy savol
                 "unclear",          # tushunarsiz -> aniqlashtiruvchi savol
             ],
@@ -81,6 +82,7 @@ COMMAND_SCHEMA: dict[str, Any] = {
         "file_count": {"type": "integer", "description": "summarize_files: nechta fayl ('oxirgi fayl' -> 1). Aytilmasa 0."},
         "days": {"type": "integer", "description": "summarize_files: necha kunlik ('bugungi' -> 1). Aytilmasa 0."},
         "memory_fact": {"type": "string", "description": "remember: eslab qolinadigan fakt. Aks holda bo'sh."},
+        "voice_reply": {"type": "boolean", "description": "Egasi javobni ovozli xabar qilib berishni so'radi."},
         "reply": {
             "type": "string",
             "description": "question/unclear uchun egaga javob (egasi yozgan tilda). Boshqa holatda bo'sh.",
@@ -88,7 +90,7 @@ COMMAND_SCHEMA: dict[str, Any] = {
     },
     "required": [
         "action", "recipient_query", "task", "due_date", "due_time", "delivery", "list_scope", "send_date", "send_time", "repeat", "recurring_id", "draft_id", "replaces_task_id",
-        "task_id", "file_query", "file_count", "days", "memory_fact", "reply",
+        "task_id", "file_query", "file_count", "days", "memory_fact", "voice_reply", "reply",
     ],
     "additionalProperties": False,
 }
@@ -179,6 +181,10 @@ Qoidalar:
   Misollar: "Tahlilchidan kelgan smetaning mazmunini chiqarib ber" -> recipient_query="tahlilchi", file_query="smeta", file_count=1.
   "Buxgalterdan kelgan excel faylni o'qib ber" -> recipient_query="buxgalter", file_query="excel", file_count=1.
   "Sotuv guruhidagi oxirgi 3 ta faylga xulosa" -> recipient_query="Sotuv", file_count=3.
+- OVOZLI JAVOB: egasi yordamchining OLDINGI javobini ovozda eshitmoqchi bo'lsa ("ovozli xabar qilib o'qib ber",
+  "buni ovozda ayt", "o'qib ber") -> read_aloud. Yangi savolga javobni ovozli so'rasa ("ovozli qilib ayt, ertaga
+  nima ishlar bor") -> odatdagi action va voice_reply=true. Boshqa hollarda voice_reply=false.
+  Bu ishchiga yuboriladigan xabarning qanday ketishi (delivery) bilan aralashtirilmasin.
 - "Eslab qol: Nodira — buxgalter, unga ruscha yozaman" -> remember, memory_fact ga qisqa fakt.
 - "Egasi haqida" bo'limidagi ma'lumotlardan foydalaning: laqab yoki lavozim bilan aytilgan odamni shu yerdan toping.
 - Boshqa savollarga -> question, reply maydoniga qisqa va aniq javob yozing.

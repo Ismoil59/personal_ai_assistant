@@ -1,6 +1,7 @@
 """Egaga ko'rsatiladigan matnlarni shakllantirish."""
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -153,3 +154,40 @@ def conversation(entries: list[LogEntry], tz: ZoneInfo, max_chars: int = 500) ->
             text = text[:max_chars] + "…"
         lines.append(f"[{when}] {who}: {text}")
     return "\n".join(lines)
+
+
+_EMOJI = re.compile(
+    "[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D]+"
+)
+
+
+def speakable(text: str) -> str:
+    """Ovozga aylantirishdan oldin emoji, markdown va ro'yxat belgilarini olib tashlaydi."""
+    text = _EMOJI.sub("", text)
+    text = re.sub(r"[*_`#>|]+", "", text)
+    text = re.sub(r"^\s*[-•]\s+", "", text, flags=re.M)
+    text = re.sub(r"https?://\S+", "", text)
+    return re.sub(r"[ \t]+", " ", text).strip()
+
+
+def speech_chunks(text: str, limit: int = 2500) -> list[str]:
+    """Uzun matnni gap chegarasida bo'lib, bir nechta ovozli xabarga ajratadi."""
+    if not text:
+        return []
+    sentences = re.split(r"(?<=[.!?…])\s+|\n+", text)
+    parts, cur = [], ""
+    for s in sentences:
+        s = s.strip()
+        if not s:
+            continue
+        while len(s) > limit:
+            parts.append(s[:limit])
+            s = s[limit:]
+        if cur and len(cur) + 1 + len(s) > limit:
+            parts.append(cur)
+            cur = s
+        else:
+            cur = f"{cur} {s}" if cur else s
+    if cur:
+        parts.append(cur)
+    return parts

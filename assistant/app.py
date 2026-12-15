@@ -332,7 +332,7 @@ class Assistant:
         batch = now.isoformat() if len(commands) > 1 else None
         for intent in commands:
             try:
-                await self._run_intent({**intent, "batch": batch}, text)
+                await self._run_intent({**intent, "batch": batch, "_from_voice": from_voice}, text)
             except (ClaudeError, VoiceError) as e:
                 # Bittasi bajarilmasa ham qolganlari davom etadi
                 await self.notify(f"⚠️ {intent.get('task') or 'Buyruq'}: {e}")
@@ -372,10 +372,15 @@ class Assistant:
             await self.start_file_summary(intent)
         elif action == "remember":
             await self.remember(intent.get("memory_fact") or text)
+        elif action == "read_aloud":
+            await self.read_last_aloud()
         elif action in {"complete_task", "cancel_task"}:
             await self.change_status(intent["task_id"], "done" if action == "complete_task" else "cancelled")
         else:
-            await self.notify(intent.get("reply") or await self.claude.answer(text))
+            reply = intent.get("reply") or await self.claude.answer(text)
+            await self.notify(reply)
+            if self._wants_voice(intent):
+                await self.speak_to_owner(reply)
 
     async def add_personal_task(self, intent: dict) -> None:
         if rec.is_valid(intent.get("repeat")):
@@ -913,6 +918,40 @@ class Assistant:
     async def daily_digest(self) -> None:
         now = datetime.now(self.s.tz)
         await self.notify(fmt.task_list("Ertangi vazifalar", self.store.tasks_on(fmt.tomorrow(now.date())), now))
+
+    # ------------------------------------------------------------------ voice replies to the owner
+    def _wants_voice(self, intent: dict) -> bool:
+        policy = self.s.owner_voice_reply
+        return bool(intent.get("voice_reply")) or policy == "always" or (
+            policy == "voice_in" and bool(intent.get("_from_voice"))
+        )
+
+    async def read_last_aloud(self) -> None:
+        """Yordamchining oxirgi mazmunli javobini ovozli xabar qilib yuboradi."""
+        for role, text in reversed(self.store.recent_dialog(40)):
+            if role == "assistant" and text.strip() and not text.startswith(("🎙", "🔊", "⚠️")):
+                await self.speak_to_owner(text)
+                return
+        await self.notify("O'qib beradigan oldingi javob topilmadi.")
+
+    async def speak_to_owner(self, text: str) -> None:
+        if not self.voice.tts_enabled:
+            await self.notify("⚠️ Ovozli javob uchun .env da ELEVENLABS_VOICE_ID kerak.")
+            return
+        parts = fmt.speech_chunks(fmt.speakable(text))
+        if not parts:
+            return
+        try:
+            for part in parts:
+                audio = await self.voice.text_to_speech(part, self.s.default_language)
+                f = io.BytesIO(audio)
+                f.name = "javob.ogg"
+                if self.bot:
+                    await self.bot.send_file(self.owner_id, f, voice_note=True)
+                else:
+                    await self.user.send_file("me", f, voice_note=True, caption=BOT_MARK.strip())
+        except VoiceError as e:
+            await self.notify(f"⚠️ Ovozli xabar yaratilmadi: {e}")
 
     # ------------------------------------------------------------------ memory
     async def remember(self, fact: str) -> None:

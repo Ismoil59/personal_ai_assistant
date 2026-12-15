@@ -72,6 +72,8 @@ class Settings:
     backfill_voice_limit: int = 30
     profile_update_every: int = 20
     max_files_per_summary: int = 5
+    # Yordamchi sizga qachon ovozli javob bersin: ask | voice_in | always
+    owner_voice_reply: str = "ask"
     # Ovozni matnga o'girish: gemini | elevenlabs
     stt_provider: str = "elevenlabs"
     gemini_api_key: str | None = None
@@ -149,6 +151,7 @@ def load_settings(env_file: str | None = None) -> Settings:
         backfill_voice_limit=int(os.getenv("BACKFILL_VOICE_LIMIT") or 30),
         profile_update_every=int(os.getenv("PROFILE_UPDATE_EVERY") or 20),
         max_files_per_summary=int(os.getenv("MAX_FILES_PER_SUMMARY") or 5),
+        owner_voice_reply=(os.getenv("OWNER_VOICE_REPLY") or "ask").strip().lower(),
         stt_provider=stt_provider,
         gemini_api_key=gemini_key,
         gemini_stt_model=(os.getenv("GEMINI_STT_MODEL") or "gemini-flash-lite-latest").strip(),
