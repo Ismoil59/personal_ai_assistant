@@ -129,6 +129,7 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `DEFAULT_LANGUAGE` | `uz` | Chat tarixi bo'lmasa ishlatiladigan til |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | Claude modeli |
 | `TIMEZONE` | `Asia/Tashkent` | Vaqt zonasi |
+| `ALLOWED_USERS` | bo'sh | Botga siz bilan birga buyruq bera oladigan odamlar, vergul bilan (`@username` yoki id). Ular ham sizning nomingizdan yozadi. Faqat boshqaruv boti bilan ishlaydi; har biri botga `/start` yozishi kerak. Javob buyruq bergan odamga, eslatma va kechki ro'yxat hammaga boradi |
 | `STT_PROVIDER` | `gemini` | Ovozni matnga o'girish: `gemini` yoki `elevenlabs` |
 | `GEMINI_STT_MODEL` | `gemini-flash-lite-latest` | Gemini modeli (band bo'lsa `gemini-3.5-flash` ga o'tadi) |
 | `BACKFILL_LIMIT` | `300` | Birinchi ishga tushishda nechta eski xabar o'qilsin |

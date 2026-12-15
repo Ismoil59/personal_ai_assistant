@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import io
 import logging
 import re
@@ -27,6 +28,8 @@ BOT_MARK = "🤖 "  # Saved Messages rejimida o'z javoblarimizni ajratish uchun
 YES = {"ha", "xa", "yes", "ok", "yubor", "yuborish", "send", "да", "✅", "+"}
 NO = {"yo'q", "yoq", "yo‘q", "no", "bekor", "cancel", "нет", "❌", "-"}
 UTC = ZoneInfo("UTC")
+# Hozir qaysi boshqaruvchining buyrug'i bajarilmoqda (javob o'shanga boradi)
+_current_controller: contextvars.ContextVar[int | None] = contextvars.ContextVar("current_controller", default=None)
 
 
 class Assistant:
@@ -57,6 +60,7 @@ class Assistant:
         self.owner_id: int = 0
         self.owner_name: str = ""
         self.bot_username: str | None = None
+        self.controllers: dict[int, str] = {}  # id -> ism (egasi + ALLOWED_USERS)
         self._profile_lock = asyncio.Lock()
 
     # ------------------------------------------------------------------ lifecycle
@@ -66,17 +70,25 @@ class Assistant:
         self.owner_id = me.id
         self.owner_name = utils.get_display_name(me)
         log.info("Userbot ulandi: %s (%s)", self.owner_name, self.owner_id)
+        self.controllers = {self.owner_id: self.owner_name}
+        await self._resolve_allowed_users()
 
         if self.bot:
             await self.bot.start(bot_token=self.s.bot_token)
             bot_me = await self.bot.get_me()
             self.bot_username = bot_me.username
             log.info("Boshqaruv boti: @%s — botga /start yozing", bot_me.username)
-            self.bot.add_event_handler(self._on_bot_message, events.NewMessage(from_users=self.owner_id))
-            self.bot.add_event_handler(self._on_bot_callback, events.CallbackQuery(users=self.owner_id))
+            self.bot.add_event_handler(
+                self._on_bot_message, events.NewMessage(func=lambda e: e.sender_id in self.controllers)
+            )
+            self.bot.add_event_handler(
+                self._on_bot_callback, events.CallbackQuery(func=lambda e: e.sender_id in self.controllers)
+            )
         else:
             self.user.add_event_handler(self._on_saved_message, events.NewMessage(chats="me"))
             log.info("Boshqaruv: Saved Messages (Saqlangan xabarlar)")
+            if len(self.controllers) > 1:
+                log.warning("ALLOWED_USERS faqat boshqaruv boti (TELEGRAM_BOT_TOKEN) bilan ishlaydi")
 
         if self.s.worker_tasks_command:
             self.user.add_event_handler(
@@ -103,22 +115,44 @@ class Assistant:
                 await self.stt.close()
 
     # ------------------------------------------------------------------ control channel
+    async def _resolve_allowed_users(self) -> None:
+        """ALLOWED_USERS dagi @username / id larni Telegram id ga aylantiradi."""
+        for ref in self.s.allowed_users:
+            try:
+                ent = await self.user.get_entity(int(ref) if ref.lstrip("-").isdigit() else ref)
+            except Exception:  # noqa: BLE001
+                log.warning("ALLOWED_USERS: %s topilmadi", ref)
+                continue
+            self.controllers[ent.id] = utils.get_display_name(ent) or ref
+            log.info("Qo'shimcha boshqaruvchi: %s (%s)", self.controllers[ent.id], ent.id)
+
     async def notify(self, text: str, buttons=None, log_it: bool = True) -> None:
+        """Javob buyruq bergan odamga boradi; eslatma va kechki ro'yxat — barcha boshqaruvchilarga."""
         if log_it:
             self.store.add_log("assistant", text[:1500])
         chunks = _split(text, 3900) or [""]
-        for i, chunk in enumerate(chunks):
-            last = i == len(chunks) - 1
-            if self.bot:
-                await self.bot.send_message(self.owner_id, chunk, buttons=buttons if last else None)
-            else:
+        if not self.bot:
+            for chunk in chunks:
                 await self.user.send_message("me", BOT_MARK + chunk)
+            return
+        current = _current_controller.get()
+        targets = [current] if current else list(self.controllers) or [self.owner_id]
+        for target in targets:
+            try:
+                for i, chunk in enumerate(chunks):
+                    last = i == len(chunks) - 1
+                    await self.bot.send_message(target, chunk, buttons=buttons if last else None)
+            except Exception:  # noqa: BLE001 — masalan, foydalanuvchi botga hali /start yozmagan
+                log.warning("Xabar %s ga yetkazilmadi (botga /start yozganmi?)", target)
 
     async def _on_bot_message(self, event: events.NewMessage.Event) -> None:
+        if not event.is_private:
+            return
+        _current_controller.set(event.sender_id)
         if event.raw_text and event.raw_text.strip() == "/start":
             await event.reply("Salom! Men sizning yordamchingizman. Vazifa yoki savolingizni yuboring.")
             return
-        await self._handle_owner_message(event.message)
+        await self._handle_owner_message(event.message, sender_id=event.sender_id)
 
     async def _on_saved_message(self, event: events.NewMessage.Event) -> None:
         if (event.raw_text or "").startswith(BOT_MARK.strip()):
@@ -126,6 +160,7 @@ class Assistant:
         await self._handle_owner_message(event.message)
 
     async def _on_bot_callback(self, event: events.CallbackQuery.Event) -> None:
+        _current_controller.set(event.sender_id)
         data = event.data.decode()
         await event.answer()
         try:
@@ -140,12 +175,15 @@ class Assistant:
         elif action == "pick" and rest:
             await self.pick_candidate(draft_id, int(rest[0]))
 
-    async def _handle_owner_message(self, msg: Message) -> None:
+    async def _handle_owner_message(self, msg: Message, sender_id: int | None = None) -> None:
         try:
             text = await self._message_text(msg)
             if not text:
                 return
-            self.store.add_log("owner", text, kind="voice" if (msg.voice or msg.audio) else "text")
+            log_text = text
+            if sender_id and sender_id != self.owner_id:
+                log_text = f"[{self.controllers.get(sender_id, sender_id)}] {text}"
+            self.store.add_log("owner", log_text, kind="voice" if (msg.voice or msg.audio) else "text")
             self._maybe_update_profile()
             if await self._handle_quick_reply(text):
                 return
@@ -665,7 +703,7 @@ class Assistant:
 
     # ------------------------------------------------------------------ workers
     async def _on_worker_command(self, event: events.NewMessage.Event) -> None:
-        if not event.is_private or event.sender_id == self.owner_id:
+        if not event.is_private or event.sender_id in self.controllers:
             return
         tasks = self.store.last_tasks_for(event.sender_id)
         await event.reply(fmt.worker_tasks_reply(tasks))
