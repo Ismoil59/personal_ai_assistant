@@ -55,6 +55,18 @@ class Settings:
     worker_tasks_command: bool
     default_language: str
     data_dir: Path
+    elevenlabs_stt_language: str | None = "uz"
+    elevenlabs_stt_second_model: str | None = "scribe_v2"
+    share_chat_names: bool = True
+    auto_send_minutes: int = 5  # 0 = tasdiqsiz hech qachon yuborilmaydi
+    track_completion: bool = True
+    weekly_report_day: int = 1  # 1 = dushanba ... 7 = yakshanba, 0 = yuborilmaydi
+    weekly_report_time: time = time(9, 0)
+    icloud_email: str | None = None
+    icloud_password: str | None = None
+    icloud_calendar: str = "Yordamchi"
+    context_max_messages: int = 1000
+    transcribe_chat_voice: bool = True
 
     @property
     def db_path(self) -> Path:
@@ -79,6 +91,11 @@ def load_settings(env_file: str | None = None) -> Settings:
         raise SystemExit("SEND_POLICY faqat 'confirm' yoki 'auto' bo'lishi mumkin")
     if delivery not in {"voice", "text", "both"}:
         raise SystemExit("DELIVERY_MODE faqat 'voice', 'text' yoki 'both' bo'lishi mumkin")
+    icloud = [(os.getenv(k) or "").strip() for k in ("ICLOUD_EMAIL", "ICLOUD_APP_PASSWORD")]
+    if icloud[0].lower() == "off":
+        icloud = ["", ""]
+    stt_second = (os.getenv("ELEVENLABS_STT_SECOND_MODEL") or "scribe_v2").strip().lower()
+    stt_lang = (os.getenv("ELEVENLABS_STT_LANGUAGE") or "uz").strip().lower()
     return Settings(
         api_id=int(_required("TELEGRAM_API_ID")),
         api_hash=_required("TELEGRAM_API_HASH"),
@@ -90,7 +107,7 @@ def load_settings(env_file: str | None = None) -> Settings:
         elevenlabs_api_key=_required("ELEVENLABS_API_KEY"),
         elevenlabs_voice_id=(os.getenv("ELEVENLABS_VOICE_ID") or "").strip() or None,
         elevenlabs_tts_model=(os.getenv("ELEVENLABS_TTS_MODEL") or "eleven_v3").strip(),
-        elevenlabs_stt_model=(os.getenv("ELEVENLABS_STT_MODEL") or "scribe_v1").strip(),
+        elevenlabs_stt_model=(os.getenv("ELEVENLABS_STT_MODEL") or "scribe_v3").strip(),
         tz=ZoneInfo((os.getenv("TIMEZONE") or "Asia/Tashkent").strip()),
         morning_time=_time("MORNING_REMINDER_TIME", "08:00"),
         digest_time=_time("DAILY_DIGEST_TIME", "21:00"),
@@ -101,4 +118,16 @@ def load_settings(env_file: str | None = None) -> Settings:
         worker_tasks_command=_bool("WORKER_TASKS_COMMAND", True),
         default_language=(os.getenv("DEFAULT_LANGUAGE") or "uz").strip(),
         data_dir=data_dir,
+        elevenlabs_stt_language=None if stt_lang == "auto" else stt_lang,
+        elevenlabs_stt_second_model=None if stt_second == "off" else stt_second,
+        share_chat_names=_bool("SHARE_CHAT_NAMES", True),
+        track_completion=_bool("TRACK_COMPLETION", True),
+        weekly_report_day=int((os.getenv("WEEKLY_REPORT_DAY") or "1").strip()),
+        weekly_report_time=_time("WEEKLY_REPORT_TIME", "09:00"),
+        icloud_email=icloud[0] if all(icloud) else None,
+        icloud_password=icloud[1] if all(icloud) else None,
+        icloud_calendar=(os.getenv("ICLOUD_CALENDAR") or "Yordamchi").strip(),
+        context_max_messages=int(os.getenv("CONTEXT_MAX_MESSAGES") or 1000),
+        transcribe_chat_voice=_bool("TRANSCRIBE_CHAT_VOICE", True),
+        auto_send_minutes=int((os.getenv("AUTO_SEND_MINUTES") or "5").strip()),
     )

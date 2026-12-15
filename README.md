@@ -14,6 +14,11 @@ u nima qilish kerakligini tushunadi va bajaradi:
   - Ishchiga berilgan vazifa bo'yicha ishchining o'ziga ham eslatma boradi (o'chirish mumkin).
 - **Ishchilar tarixi.** "Alisherga oxirgi qanday vazifalar berilgan?" deb so'rasangiz, ro'yxatni ko'rsatadi.
   Ishchi sizga `/vazifalar` deb yozsa, unga oxirgi vazifalari avtomatik ko'rsatiladi.
+- **Takrorlanuvchi vazifalar.** "Har dushanba 9:00 da Abdullohdan hisobot so'ra". Matnni bir marta tasdiqlaysiz,
+  keyin har safar aynan o'sha matn yuboriladi. "Takrorlanuvchilarni ko'rsat", "T1 ni to'xtat".
+- **Bajarilganini kuzatish.** Ishchi "bajarildi" deb javob yozsa, vazifa yopiladi va sizga xabar keladi.
+  Muddat o'tsa, ishchiga bir marta eslatiladi (08:00 dan 21:00 gacha).
+- **Haftalik hisobot.** Dushanba 09:00 da yoki "haftalik hisobotni ko'rsat" desangiz: kim nechta bajargan, nimalar kechikkan.
 - **Savollarga javob.** Oddiy savollarga Claude javob beradi.
 - **Shaxsiy eslatmalar.** "Ertaga soat 10 da bankka borishimni eslat".
 - **Holatni o'zgartirish.** "#5 bajarildi", "#7 ni bekor qil", "bugungi vazifalar", "ertangi vazifalar".
@@ -24,13 +29,16 @@ u nima qilish kerakligini tushunadi va bajaradi:
 |---|---|
 | Telethon (userbot) | Sizning akkauntingizga ulanadi, xabarlar **sizning nomingizdan** ketadi |
 | Boshqaruv boti (ixtiyoriy) | Buyruqlarni shu botga yozasiz; tasdiqlash tugmalari chiqadi. Bot bo'lmasa — "Saqlangan xabarlar" (Saved Messages) ishlatiladi |
+| Kontekst agenti | Qabul qiluvchi bilan yozishmani o'qiydi: eskisini xulosa qilib eslab qoladi, oxirgi xabarlarni to'liq beradi. Keyingi safar faqat yangi xabarlarni o'qiydi |
 | Claude API | Buyruqni tushunish, xabar yozish, tilni aniqlash, sifat nazorati, savollarga javob |
 | ElevenLabs | Ovozli buyruqni matnga o'girish (STT) va ishchiga ovozli xabar (TTS) |
+| iCloud kalendari (ixtiyoriy) | Vaqti bor vazifalar iPhone'dagi "Yordamchi" kalendariga signal bilan qo'shiladi |
 | SQLite | Vazifalar va tarix (`data/assistant.db`) |
 | APScheduler | Eslatmalar va kechki ro'yxat |
 
 Standart holatda yordamchi ishchiga yuborishdan oldin sizga **qoralamani ko'rsatadi** va
-"✅ Yuborish" / "❌ Bekor" (yoki `ha` / `yo'q`) javobingizni kutadi. `.env` da `SEND_POLICY=auto`
+"✅ Yuborish" / "❌ Bekor" (yoki `ha` / `yo'q`) javobingizni kutadi. 5 daqiqada javob bo'lmasa,
+xabar o'zi yuboriladi (`AUTO_SEND_MINUTES`). `.env` da `SEND_POLICY=auto`
 qilsangiz, sifat nazoratidan o'tgan xabarlar darhol yuboriladi.
 
 ## Kerakli narsalar
@@ -107,7 +115,16 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | O'zgaruvchi | Standart | Izoh |
 |---|---|---|
 | `SEND_POLICY` | `confirm` | `confirm` — avval sizga qoralama; `auto` — sifat nazoratidan o'tsa darhol yuboradi |
-| `DELIVERY_MODE` | `voice` | `voice`, `text` yoki `both` |
+| `AUTO_SEND_MINUTES` | `5` | `confirm` rejimida javob bo'lmasa, necha daqiqadan keyin o'zi yuboriladi (`0` = hech qachon) |
+| `ELEVENLABS_STT_LANGUAGE` | `uz` | Ovozli buyruqlar tili yoki `auto` |
+| `CONTEXT_MAX_MESSAGES` | `1000` | Chatdan birinchi marta o'qiladigan xabarlar soni |
+| `TRANSCRIBE_CHAT_VOICE` | `true` | Chatdagi oxirgi ovozli xabarlarni ham o'qish (ElevenLabs krediti) |
+| `ELEVENLABS_STT_SECOND_MODEL` | `scribe_v2` | Ovozni ikkinchi modelda ham o'qib solishtirish; `off` = o'chirish |
+| `SHARE_CHAT_NAMES` | `true` | Oxirgi chatlar nomi ovozni tanishda yordam beradi (ElevenLabs va Claude'ga yuboriladi) |
+| `ICLOUD_EMAIL`, `ICLOUD_APP_PASSWORD` | bo'sh | iPhone kalendari uchun; parol [account.apple.com](https://account.apple.com) da yaratiladi (App-Specific Passwords) |
+| `TRACK_COMPLETION` | `true` | Ishchi javobidan bajarilganini aniqlash va muddat o'tsa eslatish |
+| `WEEKLY_REPORT_DAY`, `WEEKLY_REPORT_TIME` | `1`, `09:00` | Haftalik hisobot kuni (1 = dushanba, 0 = o'chirilgan) va vaqti |
+| `DELIVERY_MODE` | `voice` | `voice`, `text` yoki `both`. Buyruqda "matn qilib yubor" desangiz, o'sha xabar matn bo'lib ketadi |
 | `MORNING_REMINDER_TIME` | `08:00` | Vaqtsiz vazifalar uchun ertalabki eslatma |
 | `DAILY_DIGEST_TIME` | `21:00` | Ertangi vazifalar ro'yxati |
 | `REMIND_BEFORE_MINUTES` | `10` | Vaqtli vazifadan necha daqiqa oldin |
