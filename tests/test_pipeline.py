@@ -27,13 +27,32 @@ class FakeUser:
         return gen()
 
 
+BASE_INTENT = {"action": "assign_task", "recipient_query": "Alisher", "task": "Hisobotni tayyorla",
+               "due_date": "2030-01-02", "due_time": "15:00", "list_scope": "", "task_id": 0,
+               "file_query": "", "file_count": 0, "days": 0, "memory_fact": "", "reply": ""}
+
+
 class FakeClaude:
-    async def parse_command(self, text, now, summary):
-        return {"action": "assign_task", "recipient_query": "Alisher", "task": "Hisobotni tayyorla",
-                "due_date": "2030-01-02", "due_time": "15:00", "list_scope": "", "task_id": 0, "reply": ""}
+    def __init__(self):
+        self.intent = dict(BASE_INTENT)
+        self.calls = []
+
+    async def parse_command(self, text, now, summary, **kw):
+        self.calls.append(("parse", text, kw))
+        return dict(self.intent)
 
     async def compose_task_message(self, **kw):
         return {"language": "uz", "message": "Alisher, ertaga 15:00 gacha hisobotni tayyorlab bering."}
+
+    async def summarize_file(self, **kw):
+        self.calls.append(("file", kw))
+        return "Shartnoma: 10 mln so'm, muddat 20-dekabr."
+
+    async def summarize_overview(self, **kw):
+        return "Umumiy: bitta shartnoma."
+
+    async def update_profile(self, current, entries):
+        return "- Alisher — omborchi"
 
     async def quality_check(self, **kw):
         return {"approved": True, "issues": [], "final_message": kw["message"]}
@@ -50,6 +69,9 @@ class FakeDirectory:
 class FakeVoice:
     tts_enabled = False
 
+    async def speech_to_text(self, data, name="voice.ogg"):
+        return "ovoz matni"
+
 
 def make(tmp_path: Path, policy="confirm") -> Assistant:
     s = Settings(
@@ -63,7 +85,10 @@ def make(tmp_path: Path, policy="confirm") -> Assistant:
     a = Assistant.__new__(Assistant)
     a.s, a.user, a.bot = s, FakeUser(), None
     a.store, a.claude, a.voice, a.directory = Store(tmp_path / "db"), FakeClaude(), FakeVoice(), FakeDirectory()
+    a.stt = a.voice
     a.owner_id, a.owner_name = 1, "Sanjar"
+    a.bot_username = None
+    a._profile_lock = asyncio.Lock()
     return a
 
 

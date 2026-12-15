@@ -27,6 +27,24 @@ CREATE TABLE IF NOT EXISTS tasks (
 CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_tasks_remind ON tasks(reminded, remind_at);
 
+-- Egasining yordamchi bilan barcha yozishmalari (matn va ovozlar matni) — agentlar uchun xotira
+CREATE TABLE IF NOT EXISTS owner_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    role TEXT NOT NULL,             -- owner | assistant
+    kind TEXT NOT NULL,             -- text | voice
+    text TEXT NOT NULL,
+    tg_msg_id INTEGER,              -- Telegram xabar id (import takrorlanmasligi uchun)
+    created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_owner_log_msg ON owner_log(tg_msg_id) WHERE tg_msg_id IS NOT NULL;
+
+-- Uzoq muddatli xotira: egasi haqida o'rganilgan bilimlar (profil) va sozlamalar
+CREATE TABLE IF NOT EXISTS memory (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS drafts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     payload TEXT NOT NULL,
@@ -81,7 +99,66 @@ def compute_remind_at(
     return local.astimezone(ZoneInfo("UTC"))
 
 
-class Store:
+@dataclass
+class LogEntry:
+    id: int
+    role: str
+    kind: str
+    text: str
+    created_at: str
+
+
+class MemoryMixin:
+    conn: sqlite3.Connection
+
+    def add_log(
+        self, role: str, text: str, kind: str = "text", tg_msg_id: int | None = None,
+        created_at: datetime | None = None,
+    ) -> bool:
+        """Yozishmani saqlaydi. Shu Telegram xabari avval saqlangan bo'lsa False qaytaradi."""
+        text = (text or "").strip()
+        if not text:
+            return False
+        ts = (created_at or datetime.now(ZoneInfo("UTC"))).astimezone(ZoneInfo("UTC")).isoformat()
+        cur = self.conn.execute(
+            "INSERT OR IGNORE INTO owner_log (role, kind, text, tg_msg_id, created_at) VALUES (?,?,?,?,?)",
+            (role, kind, text, tg_msg_id, ts),
+        )
+        self.conn.commit()
+        return cur.rowcount > 0
+
+    def recent_log(self, limit: int = 30) -> list[LogEntry]:
+        rows = self.conn.execute(
+            "SELECT * FROM owner_log ORDER BY created_at DESC, id DESC LIMIT ?", (limit,)
+        ).fetchall()
+        return [LogEntry(r["id"], r["role"], r["kind"], r["text"], r["created_at"]) for r in reversed(rows)]
+
+    def log_since(self, after_id: int, limit: int = 400) -> list[LogEntry]:
+        rows = self.conn.execute(
+            "SELECT * FROM owner_log WHERE id > ? ORDER BY id LIMIT ?", (after_id, limit)
+        ).fetchall()
+        return [LogEntry(r["id"], r["role"], r["kind"], r["text"], r["created_at"]) for r in rows]
+
+    def log_count(self) -> int:
+        return self.conn.execute("SELECT COUNT(*) FROM owner_log").fetchone()[0]
+
+    def last_log_id(self) -> int:
+        return self.conn.execute("SELECT COALESCE(MAX(id), 0) FROM owner_log").fetchone()[0]
+
+    def get_memory(self, key: str, default: str = "") -> str:
+        row = self.conn.execute("SELECT value FROM memory WHERE key=?", (key,)).fetchone()
+        return row["value"] if row else default
+
+    def set_memory(self, key: str, value: str) -> None:
+        self.conn.execute(
+            """INSERT INTO memory (key, value, updated_at) VALUES (?,?,?)
+               ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at""",
+            (key, value, datetime.now(ZoneInfo("UTC")).isoformat()),
+        )
+        self.conn.commit()
+
+
+class Store(MemoryMixin):
     def __init__(self, path: Path | str):
         self.conn = sqlite3.connect(str(path), check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
