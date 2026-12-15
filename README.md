@@ -14,6 +14,16 @@ u nima qilish kerakligini tushunadi va bajaradi:
   - Ishchiga berilgan vazifa bo'yicha ishchining o'ziga ham eslatma boradi (o'chirish mumkin).
 - **Ishchilar tarixi.** "Alisherga oxirgi qanday vazifalar berilgan?" deb so'rasangiz, ro'yxatni ko'rsatadi.
   Ishchi sizga `/vazifalar` deb yozsa, unga oxirgi vazifalari avtomatik ko'rsatiladi.
+- **Fayllarni o'qib berish (yangi agent).** "Tahlilchidan kelgan smetaning mazmunini chiqarib ber",
+  "Buxgalterdan kelgan excel faylni o'qib ber", "Sotuv guruhidagi oxirgi 3 ta faylga xulosa qil".
+  Yordamchi kerakli chatni topadi, faylni yuklab o'qiydi va qisqa xulosa beradi: smetada umumiy summa,
+  eng katta xarajatlar va shubhali qatorlar; Excel'da jami kirim/chiqim/qoldiq va g'alati qiymatlar;
+  shartnomada summa, muddat va xavfli bandlar. PDF, Word, Excel, PowerPoint, rasm, matn va ovozli
+  fayllarni o'qiydi. Lavozim ("buxgalter") kontakt nomida bo'lmasa, oxirgi chatlardagi mos faylni qidiradi.
+- **Xotira.** Botga yozgan barcha matn va ovozli xabarlaringiz saqlanadi va agentlarga kontekst sifatida
+  beriladi ("unga ham ayt", "o'sha faylni" kabi gaplarni tushunadi). Birinchi ishga tushishda eski
+  yozishmalaringiz ham o'qiladi. Shulardan "siz haqingizda" profil tuziladi (xodimlar, lavozimlar, kimga
+  qaysi tilda yozasiz) va har 20 xabarda yangilanadi. "Eslab qol: Nodira — buxgalter" deb aniq o'rgatishingiz mumkin.
 - **Savollarga javob.** Oddiy savollarga Claude javob beradi.
 - **Shaxsiy eslatmalar.** "Ertaga soat 10 da bankka borishimni eslat".
 - **Holatni o'zgartirish.** "#5 bajarildi", "#7 ni bekor qil", "bugungi vazifalar", "ertangi vazifalar".
@@ -25,7 +35,8 @@ u nima qilish kerakligini tushunadi va bajaradi:
 | Telethon (userbot) | Sizning akkauntingizga ulanadi, xabarlar **sizning nomingizdan** ketadi |
 | Boshqaruv boti (ixtiyoriy) | Buyruqlarni shu botga yozasiz; tasdiqlash tugmalari chiqadi. Bot bo'lmasa — "Saqlangan xabarlar" (Saved Messages) ishlatiladi |
 | Claude API | Buyruqni tushunish, xabar yozish, tilni aniqlash, sifat nazorati, savollarga javob |
-| ElevenLabs | Ovozli buyruqni matnga o'girish (STT) va ishchiga ovozli xabar (TTS) |
+| Gemini | Ovozli buyruqni matnga o'girish (STT). `GEMINI_API_KEY` bo'lmasa ElevenLabs ishlatiladi |
+| ElevenLabs | Ishchiga ovozli xabar (TTS), sizning klonlangan ovozingizda |
 | SQLite | Vazifalar va tarix (`data/assistant.db`) |
 | APScheduler | Eslatmalar va kechki ro'yxat |
 
@@ -43,6 +54,8 @@ qilsangiz, sifat nazoratidan o'tgan xabarlar darhol yuboriladi.
 5. **ElevenLabs API kaliti** va **ovoz ID si** (`ELEVENLABS_VOICE_ID`): elevenlabs.io → Voices.
    O'z ovozingizni klonlab, o'sha ID ni qo'ysangiz, ishchilar sizning ovozingizni eshitadi.
    O'zbek tili uchun `eleven_v3` modeli tavsiya etiladi.
+6. **Gemini API kaliti** (`GEMINI_API_KEY`): [aistudio.google.com](https://aistudio.google.com) → Get API key.
+   Ovozli xabarlarni matnga o'girish uchun.
 
 ## Sozlash
 
@@ -116,6 +129,14 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `DEFAULT_LANGUAGE` | `uz` | Chat tarixi bo'lmasa ishlatiladigan til |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | Claude modeli |
 | `TIMEZONE` | `Asia/Tashkent` | Vaqt zonasi |
+| `STT_PROVIDER` | `gemini` | Ovozni matnga o'girish: `gemini` yoki `elevenlabs` |
+| `GEMINI_STT_MODEL` | `gemini-flash-lite-latest` | Gemini modeli (band bo'lsa `gemini-3.5-flash` ga o'tadi) |
+| `BACKFILL_LIMIT` | `300` | Birinchi ishga tushishda nechta eski xabar o'qilsin |
+| `BACKFILL_VOICE_LIMIT` | `30` | Shulardan nechta ovozli xabar matnga o'girilsin |
+| `PROFILE_UPDATE_EVERY` | `20` | Har nechta xabarda "siz haqingizda" profil yangilansin |
+| `MAX_FILES_PER_SUMMARY` | `5` | Fayl agenti bir so'rovda ko'pi bilan nechta fayl o'qisin |
+
+Agentlarning ko'rsatmalari `assistant/prompts.py` faylida: ularni o'zgartirib, xulqini sozlash mumkin.
 
 ## Xavfsizlik va ogohlantirishlar
 

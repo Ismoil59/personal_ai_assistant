@@ -55,6 +55,15 @@ class Settings:
     worker_tasks_command: bool
     default_language: str
     data_dir: Path
+    # Xotira va fayl agenti
+    backfill_limit: int = 300
+    backfill_voice_limit: int = 30
+    profile_update_every: int = 20
+    max_files_per_summary: int = 5
+    # Ovozni matnga o'girish: gemini | elevenlabs
+    stt_provider: str = "elevenlabs"
+    gemini_api_key: str | None = None
+    gemini_stt_model: str = "gemini-flash-lite-latest"
 
     @property
     def db_path(self) -> Path:
@@ -79,6 +88,12 @@ def load_settings(env_file: str | None = None) -> Settings:
         raise SystemExit("SEND_POLICY faqat 'confirm' yoki 'auto' bo'lishi mumkin")
     if delivery not in {"voice", "text", "both"}:
         raise SystemExit("DELIVERY_MODE faqat 'voice', 'text' yoki 'both' bo'lishi mumkin")
+    gemini_key = (os.getenv("GEMINI_API_KEY") or "").strip() or None
+    stt_provider = (os.getenv("STT_PROVIDER") or ("gemini" if gemini_key else "elevenlabs")).strip().lower()
+    if stt_provider not in {"gemini", "elevenlabs"}:
+        raise SystemExit("STT_PROVIDER faqat 'gemini' yoki 'elevenlabs' bo'lishi mumkin")
+    if stt_provider == "gemini" and not gemini_key:
+        raise SystemExit("STT_PROVIDER=gemini uchun .env da GEMINI_API_KEY kerak")
     return Settings(
         api_id=int(_required("TELEGRAM_API_ID")),
         api_hash=_required("TELEGRAM_API_HASH"),
@@ -101,4 +116,11 @@ def load_settings(env_file: str | None = None) -> Settings:
         worker_tasks_command=_bool("WORKER_TASKS_COMMAND", True),
         default_language=(os.getenv("DEFAULT_LANGUAGE") or "uz").strip(),
         data_dir=data_dir,
+        backfill_limit=int(os.getenv("BACKFILL_LIMIT") or 300),
+        backfill_voice_limit=int(os.getenv("BACKFILL_VOICE_LIMIT") or 30),
+        profile_update_every=int(os.getenv("PROFILE_UPDATE_EVERY") or 20),
+        max_files_per_summary=int(os.getenv("MAX_FILES_PER_SUMMARY") or 5),
+        stt_provider=stt_provider,
+        gemini_api_key=gemini_key,
+        gemini_stt_model=(os.getenv("GEMINI_STT_MODEL") or "gemini-flash-lite-latest").strip(),
     )
