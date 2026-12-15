@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from .db import Task
+from .db import LogEntry, Task
 
 STATUS = {"open": "⏳", "done": "✅", "cancelled": "✖️"}
 STATUS_TEXT = {"open": "ochiq", "done": "bajarildi", "cancelled": "bekor qilindi"}
@@ -141,3 +141,15 @@ def split_message(text: str, limit: int = 4000) -> list[str]:
 
 def tomorrow(today: date) -> str:
     return (today + timedelta(days=1)).isoformat()
+def conversation(entries: list[LogEntry], tz: ZoneInfo, max_chars: int = 500) -> str:
+    lines = []
+    for e in entries:
+        who = "Egasi" if e.role == "owner" else "Yordamchi"
+        if e.kind == "voice":
+            who += " (ovozli)"
+        when = datetime.fromisoformat(e.created_at).astimezone(tz).strftime("%m-%d %H:%M")
+        text = e.text.replace("\n", " ")
+        if len(text) > max_chars:
+            text = text[:max_chars] + "…"
+        lines.append(f"[{when}] {who}: {text}")
+    return "\n".join(lines)

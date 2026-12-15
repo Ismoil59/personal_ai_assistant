@@ -19,6 +19,15 @@ u nima qilish kerakligini tushunadi va bajaradi:
 - **Bajarilganini kuzatish.** Ishchi "bajarildi" deb javob yozsa, vazifa yopiladi va sizga xabar keladi.
   Muddat o'tsa, ishchiga bir marta eslatiladi (08:00 dan 21:00 gacha).
 - **Haftalik hisobot.** Dushanba 09:00 da yoki "haftalik hisobotni ko'rsat" desangiz: kim nechta bajargan, nimalar kechikkan.
+- **Fayllarni o'qib berish.** "Tahlilchidan kelgan smetaning mazmunini chiqarib ber",
+  "Buxgalterdan kelgan excel faylni o'qib ber", "Sotuv guruhidagi oxirgi 3 ta faylga xulosa qil".
+  Yordamchi chatni topadi, faylni o'qiydi va xulosa beradi: smetada umumiy summa, eng katta xarajatlar va
+  shubhali qatorlar; Excel'da jami kirim/chiqim/qoldiq; shartnomada summa, muddat va xavfli bandlar.
+  PDF, Word, Excel, PowerPoint, rasm, matn va ovozli fayllarni o'qiydi. Lavozim ("buxgalter") kontakt
+  nomida bo'lmasa, oxirgi chatlardagi mos faylni qidiradi.
+- **Siz haqingizda xotira.** Suhbatlaringizdan (birinchi ishga tushishda eskilaridan ham) "siz haqingizda"
+  profil tuziladi: xodimlar, lavozimlar, kimga qaysi tilda yozasiz. "Eslab qol: Nodira — buxgalter" deb
+  aniq o'rgatishingiz mumkin.
 - **Savollarga javob.** Oddiy savollarga Claude javob beradi.
 - **Shaxsiy eslatmalar.** "Ertaga soat 10 da bankka borishimni eslat".
 - **Holatni o'zgartirish.** "#5 bajarildi", "#7 ni bekor qil", "bugungi vazifalar", "ertangi vazifalar".
@@ -31,7 +40,8 @@ u nima qilish kerakligini tushunadi va bajaradi:
 | Boshqaruv boti (ixtiyoriy) | Buyruqlarni shu botga yozasiz; tasdiqlash tugmalari chiqadi. Bot bo'lmasa — "Saqlangan xabarlar" (Saved Messages) ishlatiladi |
 | Kontekst agenti | Qabul qiluvchi bilan yozishmani o'qiydi: eskisini xulosa qilib eslab qoladi, oxirgi xabarlarni to'liq beradi. Keyingi safar faqat yangi xabarlarni o'qiydi |
 | Claude API | Buyruqni tushunish, xabar yozish, tilni aniqlash, sifat nazorati, savollarga javob |
-| ElevenLabs | Ovozli buyruqni matnga o'girish (STT) va ishchiga ovozli xabar (TTS) |
+| Gemini | Ovozli xabarlarni matnga o'girish (STT). `GEMINI_API_KEY` bo'lmasa ElevenLabs ishlatiladi |
+| ElevenLabs | Ishchiga ovozli xabar (TTS), sizning klonlangan ovozingizda |
 | iCloud kalendari (ixtiyoriy) | Vaqti bor vazifalar iPhone'dagi "Yordamchi" kalendariga signal bilan qo'shiladi |
 | SQLite | Vazifalar va tarix (`data/assistant.db`) |
 | APScheduler | Eslatmalar va kechki ro'yxat |
@@ -51,6 +61,8 @@ qilsangiz, sifat nazoratidan o'tgan xabarlar darhol yuboriladi.
 5. **ElevenLabs API kaliti** va **ovoz ID si** (`ELEVENLABS_VOICE_ID`): elevenlabs.io → Voices.
    O'z ovozingizni klonlab, o'sha ID ni qo'ysangiz, ishchilar sizning ovozingizni eshitadi.
    O'zbek tili uchun `eleven_v3` modeli tavsiya etiladi.
+6. **Gemini API kaliti** (`GEMINI_API_KEY`): [aistudio.google.com](https://aistudio.google.com) → Get API key.
+   Ovozli xabarlarni matnga o'girish uchun.
 
 ## Sozlash
 
@@ -133,6 +145,12 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `DEFAULT_LANGUAGE` | `uz` | Chat tarixi bo'lmasa ishlatiladigan til |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | Claude modeli |
 | `TIMEZONE` | `Asia/Tashkent` | Vaqt zonasi |
+| `STT_PROVIDER` | `gemini` | Ovozni matnga o'girish: `gemini` yoki `elevenlabs` |
+| `GEMINI_STT_MODEL` | `gemini-flash-lite-latest` | Gemini modeli (band bo'lsa `gemini-3.5-flash` ga o'tadi) |
+| `BACKFILL_LIMIT` | `300` | Birinchi ishga tushishda nechta eski xabardan profil tuzilsin |
+| `BACKFILL_VOICE_LIMIT` | `30` | Shulardan nechta ovozli xabar matnga o'girilsin |
+| `PROFILE_UPDATE_EVERY` | `20` | Har nechta xabarda "siz haqingizda" profil yangilansin |
+| `MAX_FILES_PER_SUMMARY` | `5` | Fayl agenti bir so'rovda ko'pi bilan nechta fayl o'qisin |
 
 ## Xavfsizlik va ogohlantirishlar
 

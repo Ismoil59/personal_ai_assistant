@@ -8,9 +8,15 @@ from typing import Any
 
 import anthropic
 
+from . import prompts
+
 log = logging.getLogger(__name__)
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+# Server tomonidagi zaxira model faqat shu modellarda ishlaydi
+_FALLBACK_MODELS = ("claude-fable-5", "claude-opus-5", "claude-sonnet-5-5")
+
+Content = str | list[dict[str, Any]]
 
 COMMAND_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -29,6 +35,8 @@ COMMAND_SCHEMA: dict[str, Any] = {
                 "worker_history",   # ishchiga oxirgi berilgan vazifalar
                 "complete_task",    # vazifani bajarildi deb belgilash
                 "cancel_task",      # vazifani bekor qilish
+                "summarize_files",  # chatdagi fayl(lar)ni o'qib, mazmunini aytish
+                "remember",         # egasi "eslab qol" degan fakt
                 "question",         # oddiy savol
                 "unclear",          # tushunarsiz -> aniqlashtiruvchi savol
             ],
@@ -69,6 +77,10 @@ COMMAND_SCHEMA: dict[str, Any] = {
             "description": "Egasi avval berilgan ochiq vazifaning muddati yoki mazmunini o'zgartirayotgan bo'lsa, o'sha vazifa raqami. Aks holda 0.",
         },
         "task_id": {"type": "integer", "description": "Vazifa raqami (#12 -> 12). Bo'lmasa 0."},
+        "file_query": {"type": "string", "description": "summarize_files: fayl turi yoki mavzusi (smeta, excel, shartnoma). Aks holda bo'sh."},
+        "file_count": {"type": "integer", "description": "summarize_files: nechta fayl ('oxirgi fayl' -> 1). Aytilmasa 0."},
+        "days": {"type": "integer", "description": "summarize_files: necha kunlik ('bugungi' -> 1). Aytilmasa 0."},
+        "memory_fact": {"type": "string", "description": "remember: eslab qolinadigan fakt. Aks holda bo'sh."},
         "reply": {
             "type": "string",
             "description": "question/unclear uchun egaga javob (egasi yozgan tilda). Boshqa holatda bo'sh.",
@@ -76,7 +88,7 @@ COMMAND_SCHEMA: dict[str, Any] = {
     },
     "required": [
         "action", "recipient_query", "task", "due_date", "due_time", "delivery", "list_scope", "send_date", "send_time", "repeat", "recurring_id", "draft_id", "replaces_task_id",
-        "task_id", "reply",
+        "task_id", "file_query", "file_count", "days", "memory_fact", "reply",
     ],
     "additionalProperties": False,
 }
@@ -159,6 +171,16 @@ Qoidalar:
 - "Alisherga oxirgi nima vazifalar berilgan?" -> worker_history.
 - "Bugungi/ertangi vazifalar" -> list_tasks.
 - "#5 bajarildi" -> complete_task, task_id=5.
+- FAYLLAR: biror chatdagi faylni o'qib, mazmunini aytish so'ralsa -> summarize_files.
+  recipient_query = kimdan/qaysi chat. Lavozim bilan aytilsa ("buxgalter", "tahlilchi") va "Egasi haqida"
+  bo'limida shu lavozimdagi odam ismi bo'lsa, ismini yozing; bo'lmasa lavozimni qo'shimchasiz yozing.
+  file_query = hujjat turi yoki mavzusi ("smeta", "excel", "shartnoma", "pdf"), file_count, days.
+  task ga egasi nimaga e'tibor berishni so'ragan bo'lsa yozing.
+  Misollar: "Tahlilchidan kelgan smetaning mazmunini chiqarib ber" -> recipient_query="tahlilchi", file_query="smeta", file_count=1.
+  "Buxgalterdan kelgan excel faylni o'qib ber" -> recipient_query="buxgalter", file_query="excel", file_count=1.
+  "Sotuv guruhidagi oxirgi 3 ta faylga xulosa" -> recipient_query="Sotuv", file_count=3.
+- "Eslab qol: Nodira — buxgalter, unga ruscha yozaman" -> remember, memory_fact ga qisqa fakt.
+- "Egasi haqida" bo'limidagi ma'lumotlardan foydalaning: laqab yoki lavozim bilan aytilgan odamni shu yerdan toping.
 - Boshqa savollarga -> question, reply maydoniga qisqa va aniq javob yozing.
 - Mavjud ochiq vazifalar ro'yxati kontekst sifatida beriladi.
 - Vazifalarni raqamlab yoki ro'yxat qilib sanash kerak bo'lsa, reply yozmang, list_tasks ni tanlang.
@@ -286,13 +308,16 @@ class Claude:
     async def _call(
         self,
         system: str,
-        user: str,
+        user: Content,
         schema: dict[str, Any] | None = None,
         max_tokens: int = 4000,
     ) -> str:
         output_config: dict[str, Any] = {"effort": self.effort}
         if schema is not None:
             output_config["format"] = {"type": "json_schema", "schema": schema}
+        kwargs: dict[str, Any] = {}
+        if self.model.startswith(_FALLBACK_MODELS):
+            kwargs = {"betas": [FALLBACK_BETA], "fallbacks": "default"}
         try:
             resp = await self.client.beta.messages.create(
                 model=self.model,
@@ -300,8 +325,7 @@ class Claude:
                 system=system,
                 messages=[{"role": "user", "content": user}],
                 output_config=output_config,
-                betas=[FALLBACK_BETA],
-                fallbacks="default",
+                **kwargs,
             )
         except anthropic.AuthenticationError as e:
             raise ClaudeError(
@@ -309,6 +333,8 @@ class Claude:
             ) from e
         except anthropic.RateLimitError as e:
             raise ClaudeError("Claude API limiti tugadi, birozdan keyin urinib ko'ring.") from e
+        except anthropic.BadRequestError as e:
+            raise ClaudeError(f"Claude so'rovni qabul qilmadi: {getattr(e, 'message', e)}") from e
         except anthropic.APIStatusError as e:
             raise ClaudeError(f"Claude API xatosi: {e.status_code}") from e
         except anthropic.APIConnectionError as e:
@@ -332,12 +358,14 @@ class Claude:
                             from_voice: bool = False, known_names: list[str] | None = None,
                             dialog: list[tuple[str, str]] | None = None, pending: str = "",
                             variants: list[str] | None = None,
-                            vocabulary: list[tuple[str, str]] | None = None) -> dict:
+                            vocabulary: list[tuple[str, str]] | None = None,
+                            profile: str = "") -> dict:
         if variants and len(variants) > 1:
             text = "\n".join(f"{i}-variant: {v}" for i, v in enumerate(variants, 1))
         words = "; ".join(f"{h} -> {m}" for h, m in vocabulary or [])
         user = (
             f"Joriy vaqt: {now.strftime('%Y-%m-%d %H:%M')} ({now.strftime('%A')}), vaqt zonasi {now.tzinfo}.\n"
+            f"Egasi haqida (o'rganilgan ma'lumotlar):\n{profile or '(hali yo`q)'}\n\n"
             f"Ochiq vazifalar:\n{open_tasks_summary or '(yo`q)'}\n\n"
             f"Egasi o'rgatgan so'zlar: {words or '(yo`q)'}\n\n"
             f"Tanish odamlar va guruhlar: {', '.join(known_names or []) or '(yo`q)'}\n\n"
@@ -411,3 +439,23 @@ class Claude:
     async def answer(self, question: str, context: str = "") -> str:
         user = f"Kontekst:\n{context}\n\nSavol: {question}" if context else question
         return await self._call(ANSWER_SYSTEM, user, None, 4000)
+
+
+    # ------------------------------------------------------------------ xotira va fayl agenti
+    async def update_profile(self, current: str, new_entries: str) -> str:
+        user = (
+            f"<joriy_profil>\n{current or '(hali bo`sh)'}\n</joriy_profil>\n\n"
+            f"<yangi_yozishmalar>\n{new_entries}\n</yangi_yozishmalar>"
+        )
+        return await self._call(prompts.PROFILE_SYSTEM, user, None, 3000)
+
+    async def summarize_file(self, *, file_label: str, content: list[dict[str, Any]], language_hint: str) -> str:
+        blocks = [*content, {"type": "text", "text": f"Fayl: {file_label}\nXulosani shu tilda yozing: {language_hint}"}]
+        return await self._call(prompts.FILE_SUMMARY_SYSTEM, blocks, None, 3000)
+
+    async def summarize_overview(self, *, chat_name: str, summaries: str, language_hint: str, focus: str) -> str:
+        user = (
+            f"Chat: {chat_name}\nEgasining so'rovi: {focus or 'umumiy xulosa'}\nTil: {language_hint}\n\n"
+            f"<fayllar_xulosalari>\n{summaries}\n</fayllar_xulosalari>"
+        )
+        return await self._call(prompts.FILES_OVERVIEW_SYSTEM, user, None, 3000)

@@ -58,6 +58,9 @@ class FakeDirectory:
 class FakeVoice:
     tts_enabled = False
 
+    async def speech_to_text(self, data, name="voice.ogg", **kw):
+        return "ovoz matni"
+
 
 def make(tmp_path: Path, policy="confirm") -> Assistant:
     s = Settings(
@@ -71,8 +74,11 @@ def make(tmp_path: Path, policy="confirm") -> Assistant:
     a = Assistant.__new__(Assistant)
     a.s, a.user, a.bot = s, FakeUser(), None
     a.store, a.claude, a.voice, a.directory = Store(tmp_path / "db"), FakeClaude(), FakeVoice(), FakeDirectory()
+    a.stt = a.voice
     a.context = ContextAgent(a.user, a.store, a.claude, a.voice, s.tz)
     a.owner_id, a.owner_name = 1, "Sanjar"
+    a.bot_username = None
+    a._profile_lock = asyncio.Lock()
     return a
 
 

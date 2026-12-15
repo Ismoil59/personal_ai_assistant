@@ -12,12 +12,14 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from telethon import Button, TelegramClient, events, utils
 from telethon.tl.custom import Message
 
+from . import files as filesmod
 from . import formatting as fmt
 from . import recurrence as rec
 from .config import Settings
 from .context import ContextAgent
 from .db import Store, Task, compute_remind_at
 from .directory import Candidate, Directory
+from .gemini import GeminiSTT
 from .icloud import CalDav, CalendarAuthError, CalendarError, CalendarSync
 from .llm import Claude, ClaudeError
 from .tracker import ReplyTracker
@@ -65,9 +67,15 @@ class Assistant:
             settings.elevenlabs_stt_language,
             settings.elevenlabs_stt_second_model,
         )
+        # Ovozni matnga o'girish: Gemini (GEMINI_API_KEY bo'lsa) yoki ElevenLabs
+        self.stt = (
+            GeminiSTT(settings.gemini_api_key, settings.gemini_stt_model)
+            if settings.stt_provider == "gemini" and settings.gemini_api_key
+            else self.voice
+        )
         self.directory = Directory(self.user)
         self.context = ContextAgent(
-            self.user, self.store, self.claude, self.voice, settings.tz,
+            self.user, self.store, self.claude, self.stt, settings.tz,
             settings.context_max_messages, settings.transcribe_chat_voice,
         )
         self.tracker = ReplyTracker(self.user, self.store, self.claude, self.context)
@@ -83,6 +91,8 @@ class Assistant:
         self.scheduler = AsyncIOScheduler(timezone=settings.tz)
         self.owner_id: int = 0
         self.owner_name: str = ""
+        self.bot_username: str | None = None
+        self._profile_lock = asyncio.Lock()
 
     # ------------------------------------------------------------------ lifecycle
     async def start(self) -> None:
@@ -95,6 +105,7 @@ class Assistant:
         if self.bot:
             await self.bot.start(bot_token=self.s.bot_token)
             bot_me = await self.bot.get_me()
+            self.bot_username = bot_me.username
             log.info("Boshqaruv boti: @%s — botga /start yozing", bot_me.username)
             self.bot.add_event_handler(self._on_bot_message, events.NewMessage(from_users=self.owner_id))
             self.bot.add_event_handler(self._on_bot_callback, events.CallbackQuery(func=lambda e: e.sender_id == self.owner_id))
@@ -125,6 +136,7 @@ class Assistant:
             self.scheduler.add_job(self.calendar_tick, "interval", seconds=30, next_run_time=datetime.now(self.s.tz))
         self.scheduler.add_job(self.auto_send_tick, "interval", seconds=20)
         self.scheduler.start()
+        asyncio.create_task(self.backfill_memory())
         await self.notify("Yordamchi ishga tushdi. Vazifa yoki savolingizni matn yoki ovozli xabar bilan yuboring.")
 
     async def run_forever(self) -> None:
@@ -134,6 +146,8 @@ class Assistant:
         finally:
             self.scheduler.shutdown(wait=False)
             await self.voice.close()
+            if self.stt is not self.voice:
+                await self.stt.close()
             if self.calendar:
                 await self.calendar.dav.close()
 
@@ -206,7 +220,7 @@ class Assistant:
             return [text] if text else []
         audio = await msg.download_media(file=bytes)
         words = [meant for _, meant in self.store.vocabulary()][:20]
-        variants = await self.voice.transcribe_variants(audio, names=words + await self._known_names())
+        variants = await self.stt.transcribe_variants(audio, names=words + await self._known_names())
         self._keep_voice(audio, variants)
         if not variants:
             await self.notify("🎙 Ovozni eshita olmadim. Yana bir marta, mikrofonga yaqinroq gapirib ko'ring.")
@@ -253,7 +267,7 @@ class Assistant:
             for i in group:
                 await self.cancel_draft(i)
             return True
-        if payload["stage"] == "choose_recipient" and re.fullmatch(r"\d{1,2}", low):
+        if payload["stage"] in {"choose_recipient", "choose_chat"} and re.fullmatch(r"\d{1,2}", low):
             await self.pick_candidate(draft_id, int(low) - 1)
             return True
         return False
@@ -302,10 +316,12 @@ class Assistant:
             from_voice=from_voice, known_names=await self._known_names(),
             dialog=dialog, pending=self._pending_text(),
             variants=variants, vocabulary=self.store.vocabulary(),
+            profile=self.store.get_memory("profile"),
         )
         log.info("Niyat: %s", parsed)
         understood = parsed.get("understood") or text
         self.store.add_dialog("owner", understood if from_voice else text)
+        self._maybe_update_profile()
         for w in parsed.get("learned") or []:
             if w["heard"].strip() and w["meant"].strip():
                 self.store.learn_word(w["heard"], w["meant"])
@@ -352,6 +368,10 @@ class Assistant:
             await self.list_tasks(intent.get("list_scope") or "all")
         elif action == "worker_history":
             await self.worker_history(intent["recipient_query"])
+        elif action == "summarize_files":
+            await self.start_file_summary(intent)
+        elif action == "remember":
+            await self.remember(intent.get("memory_fact") or text)
         elif action in {"complete_task", "cancel_task"}:
             await self.change_status(intent["task_id"], "done" if action == "complete_task" else "cancelled")
         else:
@@ -447,7 +467,10 @@ class Assistant:
             await self.notify("Noto'g'ri raqam.")
             return
         self.store.set_draft_status(draft_id, "cancelled")
-        await self.prepare_message(payload["intent"], Candidate(**cands[index]))
+        if payload["stage"] == "choose_chat":
+            await self.summarize_files(payload["intent"], Candidate(**cands[index]))
+        else:
+            await self.prepare_message(payload["intent"], Candidate(**cands[index]))
 
     async def prepare_message(self, intent: dict, recipient: Candidate) -> None:
         due_date, due_time = intent["due_date"] or None, intent["due_time"] or None
@@ -890,6 +913,204 @@ class Assistant:
     async def daily_digest(self) -> None:
         now = datetime.now(self.s.tz)
         await self.notify(fmt.task_list("Ertangi vazifalar", self.store.tasks_on(fmt.tomorrow(now.date())), now))
+
+    # ------------------------------------------------------------------ memory
+    async def remember(self, fact: str) -> None:
+        fact = fact.strip()
+        profile = self.store.get_memory("profile")
+        self.store.set_memory("profile", (profile + "\n" if profile else "") + f"- {fact}")
+        await self.notify(f"🧠 Eslab qoldim: {fact}")
+
+    def _maybe_update_profile(self) -> None:
+        upto = int(self.store.get_memory("profile_upto", "0"))
+        if self.store.last_dialog_id() - upto >= self.s.profile_update_every:
+            asyncio.create_task(self.update_profile())
+
+    @staticmethod
+    def _dialog_lines(rows: list[tuple]) -> str:
+        return "\n".join(f"{'Egasi' if role == 'owner' else 'Yordamchi'}: {text[:800]}" for _, role, text, *_ in rows)
+
+    async def update_profile(self) -> None:
+        """Yangi suhbatdan "egasi haqida" profilni yangilaydi (fon rejimida)."""
+        if self._profile_lock.locked():
+            return
+        async with self._profile_lock:
+            upto = int(self.store.get_memory("profile_upto", "0"))
+            rows = self.store.dialog_since(upto)
+            if not rows:
+                return
+            try:
+                profile = await self.claude.update_profile(self.store.get_memory("profile"), self._dialog_lines(rows))
+            except ClaudeError:
+                log.exception("Profil yangilanmadi")
+                return
+            self.store.set_memory("profile", profile.strip())
+            self.store.set_memory("profile_upto", str(rows[-1][0]))
+
+    async def backfill_memory(self) -> None:
+        """Birinchi ishga tushishda bot / Saved Messages'dagi eski yozishmalardan profil tuzadi."""
+        if self.store.get_memory("backfill_done") or self.s.backfill_limit <= 0:
+            return
+        chat = self.bot_username if self.bot else "me"
+        if not chat:
+            return
+        try:
+            rows: list[tuple] = []
+            voices_left = self.s.backfill_voice_limit
+            async for m in self.user.iter_messages(chat, limit=self.s.backfill_limit):
+                text = (m.raw_text or "").strip()
+                role = "owner" if m.out else "assistant"
+                if not self.bot and text.startswith(BOT_MARK.strip()):
+                    role, text = "assistant", text[len(BOT_MARK.strip()):].strip()
+                if role == "owner" and (m.voice or m.audio) and voices_left > 0:
+                    voices_left -= 1
+                    try:
+                        text = await self.stt.speech_to_text(await m.download_media(file=bytes))
+                    except VoiceError:
+                        continue
+                if text and text != "/start":
+                    rows.append((m.id, role, text, m.date.isoformat()))
+            rows.reverse()
+            for i in range(0, len(rows), 200):
+                chunk = rows[i:i + 200]
+                profile = await self.claude.update_profile(self.store.get_memory("profile"), self._dialog_lines(chunk))
+                self.store.set_memory("profile", profile.strip())
+            self.store.set_memory("backfill_done", datetime.now(UTC).isoformat())
+            self.store.set_memory("profile_upto", str(self.store.last_dialog_id()))
+            if rows:
+                await self.notify(
+                    f"🧠 Avvalgi {len(rows)} ta yozishmangizni o'qib, siz haqingizda eslatmalar tuzdim. "
+                    "Ko'rish uchun \"men haqimda nimalarni bilasan?\" deb so'rang."
+                )
+        except Exception:  # noqa: BLE001
+            log.exception("Eski yozishmalarni o'qishda xato")
+
+    # ------------------------------------------------------------------ file summaries
+    async def start_file_summary(self, intent: dict) -> None:
+        query = intent["recipient_query"]
+        if not query:
+            await self.notify("Qaysi chatdagi fayllarni ko'rib chiqay? Shaxs yoki guruh nomini ayting.")
+            return
+        results = await self.directory.search(query)
+        if not results:
+            await self.directory.refresh()
+            results = await self.directory.search(query)
+        if not results:
+            # "buxgalter", "tahlilchi" kabi lavozim kontakt nomida bo'lmasa — oxirgi chatlardagi fayllardan qidiramiz
+            await self.summarize_recent_files(intent, query)
+            return
+        if Directory.is_confident(results):
+            await self.summarize_files(intent, results[0])
+            return
+        draft_id = self.store.save_draft(
+            {"stage": "choose_chat", "intent": intent, "candidates": [c.__dict__ for c in results]}
+        )
+        lines = [f"\"{query}\" bo'yicha bir nechta moslik bor. Qaysi chatdagi fayllarni o'qiy? (raqamini yozing)"]
+        lines += [f"{i + 1}. {c.label()}" for i, c in enumerate(results)]
+        buttons = None
+        if self.bot:
+            buttons = [[Button.inline(f"{i + 1}. {c.label()}"[:60], f"pick:{draft_id}:{i}")] for i, c in enumerate(results)]
+            buttons.append([Button.inline("❌ Bekor qilish", f"cancel:{draft_id}")])
+        await self.notify("\n".join(lines), buttons=buttons)
+
+    async def collect_files(
+        self, peer_id: int, query: str, count: int, days: int, scan_limit: int = 1000
+    ) -> list[tuple]:
+        since = datetime.now(UTC) - timedelta(days=days) if days > 0 else None
+        found: list[tuple] = []
+        names: dict[int, str] = {}
+        async for m in self.user.iter_messages(peer_id, limit=scan_limit):
+            if since and m.date < since:
+                break
+            if not m.file:
+                continue
+            sid = m.sender_id or 0
+            if sid not in names:
+                names[sid] = "Men" if m.out else (utils.get_display_name(await m.get_sender()) or "?")
+            ref = filesmod.describe_message(m, names[sid])
+            if ref and filesmod.matches(ref, query):
+                found.append((m, ref))
+                if len(found) >= count:
+                    break
+        return found
+
+    def _file_count(self, intent: dict, file_query: str) -> int:
+        count = intent.get("file_count") or 0
+        if not count:
+            # "smetani o'qib ber" — bitta (eng oxirgi) fayl; "fayllarni" — bir nechta
+            count = 1 if file_query else self.s.max_files_per_summary
+        return max(1, min(count, self.s.max_files_per_summary))
+
+    async def summarize_files(self, intent: dict, chat: Candidate) -> None:
+        file_query = intent.get("file_query") or ""
+        count = self._file_count(intent, file_query)
+        days = intent.get("days") or 0
+        files = await self.collect_files(chat.peer_id, file_query, count, days)
+        note = ""
+        if not files and file_query and not filesmod.is_type_only(file_query):
+            files = await self.collect_files(chat.peer_id, "", count, days)
+            if files:
+                note = f" Nomida \"{file_query}\" bo'lgan fayl yo'q, shuning uchun oxirgi fayl(lar)ni oldim."
+        if not files:
+            await self.notify(f"{chat.label()} chatida mos fayl topilmadi.")
+            return
+        await self.notify(f"📂 {chat.label()}: {len(files)} ta fayl topildi, o'qiyapman...{note}")
+        await self._summarize_collected(intent, chat.name, files)
+
+    async def summarize_recent_files(self, intent: dict, who: str) -> None:
+        """Kontakt topilmasa: oxirgi shaxsiy chat va guruhlardan mos faylni qidiradi."""
+        file_query = intent.get("file_query") or ""
+        if not file_query:
+            await self.notify(f"\"{who}\" kontaktlar va chatlar orasidan topilmadi. Ismini aniqroq ayting.")
+            return
+        count = self._file_count(intent, file_query)
+        days = intent.get("days") or 30
+        found: list[tuple] = []
+        async for d in self.user.iter_dialogs(limit=60):
+            if d.is_channel and not d.is_group:
+                continue
+            for m, ref in await self.collect_files(d.id, file_query, count, days, scan_limit=150):
+                ref.sender = f"{ref.sender} — {d.name}"
+                found.append((m, ref))
+        found.sort(key=lambda x: x[1].date, reverse=True)
+        found = found[:count]
+        if not found:
+            await self.notify(
+                f"\"{who}\" kontaktlar orasida yo'q va oxirgi chatlarda \"{file_query}\" ga mos fayl topilmadi. "
+                "Kimdan kelganini ism bilan ayting yoki \"eslab qol: Nodira — buxgalter\" deb yozing."
+            )
+            return
+        await self.notify(f"📂 \"{who}\" kontakt sifatida topilmadi, oxirgi chatlardan {len(found)} ta mos fayl oldim. O'qiyapman...")
+        await self._summarize_collected(intent, who, found)
+
+    async def _summarize_collected(self, intent: dict, chat_name: str, files: list[tuple]) -> None:
+        lang = self.s.default_language
+        focus = intent.get("task") or ""
+        summaries: list[str] = []
+        for m, ref in files:
+            header = f"📄 {ref.label()}"
+            if ref.size > filesmod.MAX_DOWNLOAD_BYTES:
+                summaries.append(f"{header}\nFayl juda katta (20 MB dan ortiq), o'qilmadi.")
+                continue
+            try:
+                data = await m.download_media(file=bytes)
+                content = await filesmod.to_claude_content(ref, data, self.stt.speech_to_text)
+                if content is None:
+                    summaries.append(f"{header}\nBu turdagi faylni o'qiy olmayman ({ref.mime}).")
+                    continue
+                if focus:
+                    content.append({"type": "text", "text": f"Egasining so'rovi: {focus}"})
+                summary = await self.claude.summarize_file(file_label=ref.label(), content=content, language_hint=lang)
+                summaries.append(f"{header}\n{summary}")
+            except (ClaudeError, VoiceError) as e:
+                summaries.append(f"{header}\n⚠️ {e}")
+        for part in summaries:
+            await self.notify(part)
+        if len(summaries) > 1:
+            overview = await self.claude.summarize_overview(
+                chat_name=chat_name, summaries="\n\n".join(summaries), language_hint=lang, focus=focus
+            )
+            await self.notify(f"🧾 Umumiy xulosa:\n{overview}")
 
     # ------------------------------------------------------------------ workers
     async def _on_worker_command(self, event: events.NewMessage.Event) -> None:

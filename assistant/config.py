@@ -67,6 +67,15 @@ class Settings:
     icloud_calendar: str = "Yordamchi"
     context_max_messages: int = 1000
     transcribe_chat_voice: bool = True
+    # Xotira va fayl agenti
+    backfill_limit: int = 300
+    backfill_voice_limit: int = 30
+    profile_update_every: int = 20
+    max_files_per_summary: int = 5
+    # Ovozni matnga o'girish: gemini | elevenlabs
+    stt_provider: str = "elevenlabs"
+    gemini_api_key: str | None = None
+    gemini_stt_model: str = "gemini-flash-lite-latest"
 
     @property
     def db_path(self) -> Path:
@@ -96,6 +105,12 @@ def load_settings(env_file: str | None = None) -> Settings:
         icloud = ["", ""]
     stt_second = (os.getenv("ELEVENLABS_STT_SECOND_MODEL") or "scribe_v2").strip().lower()
     stt_lang = (os.getenv("ELEVENLABS_STT_LANGUAGE") or "uz").strip().lower()
+    gemini_key = (os.getenv("GEMINI_API_KEY") or "").strip() or None
+    stt_provider = (os.getenv("STT_PROVIDER") or ("gemini" if gemini_key else "elevenlabs")).strip().lower()
+    if stt_provider not in {"gemini", "elevenlabs"}:
+        raise SystemExit("STT_PROVIDER faqat 'gemini' yoki 'elevenlabs' bo'lishi mumkin")
+    if stt_provider == "gemini" and not gemini_key:
+        raise SystemExit("STT_PROVIDER=gemini uchun .env da GEMINI_API_KEY kerak")
     return Settings(
         api_id=int(_required("TELEGRAM_API_ID")),
         api_hash=_required("TELEGRAM_API_HASH"),
@@ -130,4 +145,11 @@ def load_settings(env_file: str | None = None) -> Settings:
         context_max_messages=int(os.getenv("CONTEXT_MAX_MESSAGES") or 1000),
         transcribe_chat_voice=_bool("TRANSCRIBE_CHAT_VOICE", True),
         auto_send_minutes=int((os.getenv("AUTO_SEND_MINUTES") or "5").strip()),
+        backfill_limit=int(os.getenv("BACKFILL_LIMIT") or 300),
+        backfill_voice_limit=int(os.getenv("BACKFILL_VOICE_LIMIT") or 30),
+        profile_update_every=int(os.getenv("PROFILE_UPDATE_EVERY") or 20),
+        max_files_per_summary=int(os.getenv("MAX_FILES_PER_SUMMARY") or 5),
+        stt_provider=stt_provider,
+        gemini_api_key=gemini_key,
+        gemini_stt_model=(os.getenv("GEMINI_STT_MODEL") or "gemini-flash-lite-latest").strip(),
     )
