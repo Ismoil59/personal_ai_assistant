@@ -38,6 +38,7 @@ COMMAND_SCHEMA: dict[str, Any] = {
                 "summarize_files",  # chatdagi fayl(lar)ni o'qib, mazmunini aytish
                 "remember",         # egasi "eslab qol" degan fakt
                 "read_aloud",       # yordamchining oldingi javobini ovozli xabar qilib o'qib berish
+                "prayer_times",     # namoz vaqtlari, saharlik va iftorlik vaqti
                 "question",         # oddiy savol
                 "unclear",          # tushunarsiz -> aniqlashtiruvchi savol
             ],
@@ -185,6 +186,8 @@ Qoidalar:
   Yordamchining OLDINGI javobini ovozda eshitmoqchi bo'lsa ("buni ovozli xabarda jo'nat", "shuni ovozda ayt") -> read_aloud.
   Ishchilarga, chatlarga va guruhlarga yuboriladigan xabarlar HAR DOIM matn: "unga ovozli yubor" desa ham
   assign_task/send_message qiling, "ovozli" so'zini task ga qo'shmang, voice_reply=false.
+- NAMOZ: "namoz vaqtlari", "bomdod soat nechida", "iftorlik qachon", "saharlik soat nechagacha" -> prayer_times,
+  list_scope=today (ertangi kun so'ralsa tomorrow). Vaqtni o'zingiz reply ga yozmang.
 - "Eslab qol: Nodira — buxgalter, unga ruscha yozaman" -> remember, memory_fact ga qisqa fakt.
 - "Egasi haqida" bo'limidagi ma'lumotlardan foydalaning: laqab yoki lavozim bilan aytilgan odamni shu yerdan toping.
 - Boshqa savollarga -> question, reply maydoniga qisqa va aniq javob yozing.

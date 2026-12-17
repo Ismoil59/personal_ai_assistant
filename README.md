@@ -32,6 +32,11 @@ u nima qilish kerakligini tushunadi va bajaradi:
   o'qiydi. Javoblar odatda matn bo'ladi. Xulosa, ro'yxat yoki javobni ovozda eshitmoqchi bo'lsangiz,
   "ovozli xabarda jo'nat" deng: masalan "Buxgalterdan kelgan excelning xulosasini ovozli xabarda jo'nat".
   Ovozli javob faqat sizga keladi.
+- **Namoz vaqtlari.** Toshkent vaqti bo'yicha bomdod, peshin, asr, shom va xufton vaqti kirganda eslatadi.
+  "Bugun namoz vaqtlari", "iftorlik qachon" deb so'rasangiz jadvalni ko'rsatadi. Ramazon oyida saharlik tugashidan
+  30 daqiqa oldin va iftorlikdan 10 daqiqa oldin hamda iftorlik vaqtida eslatadi. Vaqtlar internetsiz hisoblanadi va
+  O'zbekiston musulmonlari idorasi jadvaliga 1 daqiqagacha aniqlikda mos. Ramazon boshlanishi taxminiy taqvimdan olinadi,
+  rasman e'lon qilinganda `.env` ga `RAMADAN_START` yozib qo'ying.
 - **Savollarga javob.** Oddiy savollarga Claude javob beradi.
 - **Shaxsiy eslatmalar.** "Ertaga soat 10 da bankka borishimni eslat".
 - **Holatni o'zgartirish.** "#5 bajarildi", "#7 ni bekor qil", "bugungi vazifalar", "ertangi vazifalar".
@@ -153,6 +158,11 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `BACKFILL_LIMIT` | `300` | Birinchi ishga tushishda nechta eski xabardan profil tuzilsin |
 | `BACKFILL_VOICE_LIMIT` | `30` | Shulardan nechta ovozli xabar matnga o'girilsin |
 | `PROFILE_UPDATE_EVERY` | `20` | Har nechta xabarda "siz haqingizda" profil yangilansin |
+| `PRAYER_REMINDERS`, `PRAYER_LIST` | `true`, hammasi | Namoz eslatmalari va qaysi namozlar |
+| `PRAYER_REMIND_BEFORE_MINUTES` | `0` | Namozdan necha daqiqa oldin eslatilsin |
+| `RAMADAN_REMINDERS` | `true` | Ramazonda saharlik va iftorlik eslatmasi |
+| `SAHARLIK_REMIND_BEFORE_MINUTES`, `IFTORLIK_REMIND_BEFORE_MINUTES` | `30`, `10` | Saharlik tugashidan va iftorlikdan necha daqiqa oldin |
+| `RAMADAN_START` | bo'sh | Ramazon boshlanish sanasi (rasmiy), masalan `2027-02-08` |
 | `MAX_FILES_PER_SUMMARY` | `5` | Fayl agenti bir so'rovda ko'pi bilan nechta fayl o'qisin |
 
 ## Xavfsizlik va ogohlantirishlar

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from datetime import time
+from datetime import date, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -14,6 +14,28 @@ def _bool(name: str, default: bool) -> bool:
     if raw is None or raw.strip() == "":
         return default
     return raw.strip().lower() in {"1", "true", "yes", "ha", "on"}
+
+
+def _date(name: str) -> date | None:
+    raw = (os.getenv(name) or "").strip()
+    if not raw:
+        return None
+    try:
+        return date.fromisoformat(raw)
+    except ValueError:
+        raise SystemExit(f"{name} sana bo'lishi kerak, masalan 2027-02-08") from None
+
+
+def _prayer_list() -> tuple[str, ...]:
+    allowed = ("bomdod", "peshin", "asr", "shom", "xufton")
+    raw = os.getenv("PRAYER_LIST")
+    if raw is None or not raw.strip():
+        return allowed
+    names = tuple(x.strip().lower() for x in raw.split(",") if x.strip())
+    bad = [x for x in names if x not in allowed]
+    if bad:
+        raise SystemExit(f"PRAYER_LIST da noma'lum nom: {', '.join(bad)}. Mumkin: {', '.join(allowed)}")
+    return names
 
 
 def _time(name: str, default: str) -> time:
@@ -71,7 +93,14 @@ class Settings:
     backfill_voice_limit: int = 30
     profile_update_every: int = 20
     max_files_per_summary: int = 5
-    # Yordamchi sizga qachon ovozli javob bersin: ask | voice_in | always
+    # Namoz vaqtlari (Toshkent) va Ramazon
+    prayer_reminders: bool = True
+    prayer_list: tuple[str, ...] = ("bomdod", "peshin", "asr", "shom", "xufton")
+    prayer_remind_before: int = 0  # daqiqa; 0 = vaqt kirganda
+    ramadan_reminders: bool = True
+    suhoor_remind_before: int = 30
+    iftar_remind_before: int = 10
+    ramadan_start: date | None = None  # bo'lmasa Ummul-Quro taqvimi bo'yicha
     # Ovozni matnga o'girish: gemini | elevenlabs
     stt_provider: str = "elevenlabs"
     gemini_api_key: str | None = None
@@ -145,6 +174,13 @@ def load_settings(env_file: str | None = None) -> Settings:
         backfill_voice_limit=int(os.getenv("BACKFILL_VOICE_LIMIT") or 30),
         profile_update_every=int(os.getenv("PROFILE_UPDATE_EVERY") or 20),
         max_files_per_summary=int(os.getenv("MAX_FILES_PER_SUMMARY") or 5),
+        prayer_reminders=_bool("PRAYER_REMINDERS", True),
+        prayer_list=_prayer_list(),
+        prayer_remind_before=int(os.getenv("PRAYER_REMIND_BEFORE_MINUTES") or 0),
+        ramadan_reminders=_bool("RAMADAN_REMINDERS", True),
+        suhoor_remind_before=int(os.getenv("SAHARLIK_REMIND_BEFORE_MINUTES") or 30),
+        iftar_remind_before=int(os.getenv("IFTORLIK_REMIND_BEFORE_MINUTES") or 10),
+        ramadan_start=_date("RAMADAN_START"),
         stt_provider=stt_provider,
         gemini_api_key=gemini_key,
         gemini_stt_model=(os.getenv("GEMINI_STT_MODEL") or "gemini-flash-lite-latest").strip(),

@@ -14,6 +14,7 @@ from telethon.tl.custom import Message
 
 from . import files as filesmod
 from . import formatting as fmt
+from . import prayer as pr
 from . import recurrence as rec
 from .config import Settings
 from .context import ContextAgent
@@ -37,7 +38,7 @@ AS_TEXT = re.compile(
 )
 UTC = ZoneInfo("UTC")
 # Egasi "ovozli xabarda jo'nat" desa, javobi ovozda ham beriladigan buyruqlar
-VOICE_READABLE = {"list_tasks", "weekly_report", "worker_history", "list_recurring"}
+VOICE_READABLE = {"list_tasks", "weekly_report", "worker_history", "list_recurring", "prayer_times"}
 
 
 QUIET_FROM = time(21, 0)  # shundan keyin ishchilarga muddat eslatilmaydi
@@ -95,6 +96,7 @@ class Assistant:
         self.owner_name: str = ""
         self.bot_username: str | None = None
         self._profile_lock = asyncio.Lock()
+        self.prayer = pr.PrayerTimes(settings.tz)
 
     # ------------------------------------------------------------------ lifecycle
     async def start(self) -> None:
@@ -137,6 +139,8 @@ class Assistant:
         if self.calendar:
             self.scheduler.add_job(self.calendar_tick, "interval", seconds=30, next_run_time=datetime.now(self.s.tz))
         self.scheduler.add_job(self.auto_send_tick, "interval", seconds=20)
+        if self.s.prayer_reminders or self.s.ramadan_reminders:
+            self.scheduler.add_job(self.prayer_tick, "interval", seconds=30, next_run_time=datetime.now(self.s.tz))
         self.scheduler.start()
         asyncio.create_task(self.backfill_memory())
         await self.notify("Yordamchi ishga tushdi. Vazifa yoki savolingizni matn yoki ovozli xabar bilan yuboring.")
@@ -374,6 +378,8 @@ class Assistant:
             await self.start_file_summary(intent)
         elif action == "remember":
             await self.remember(intent.get("memory_fact") or text)
+        elif action == "prayer_times":
+            await self.show_prayer_times(intent.get("list_scope") or "today")
         elif action == "read_aloud":
             await self.read_last_aloud()
         elif action in {"complete_task", "cancel_task"}:
@@ -904,6 +910,70 @@ class Assistant:
         now = datetime.now(self.s.tz)
         await self.notify(fmt.task_list("Ertangi vazifalar", self.store.tasks_on(fmt.tomorrow(now.date())), now))
 
+    # ------------------------------------------------------------------ prayer times
+    def _ramadan_day(self, d: date) -> int:
+        return pr.ramadan_day(d, self.s.ramadan_start)
+
+    def prayer_events(self, d: date) -> list[tuple[datetime, str]]:
+        """Shu kungi eslatmalar: (vaqt, matn)."""
+        t = self.prayer.day(d)
+        hm = {k: v.strftime("%H:%M") for k, v in t.items()}
+        rday = self._ramadan_day(d) if self.s.ramadan_reminders else 0
+        events: list[tuple[datetime, str]] = []
+        if self.s.prayer_reminders:
+            before = timedelta(minutes=self.s.prayer_remind_before)
+            for key in self.s.prayer_list:
+                if key == "shom" and rday:
+                    continue  # Ramazonda shom o'rniga iftorlik eslatmasi
+                name = pr.NAMES[key]
+                head = (f"🕌 {name} vaqtiga {self.s.prayer_remind_before} daqiqa qoldi ({hm[key]})"
+                        if before else f"🕌 {name} vaqti kirdi ({hm[key]})")
+                if key == "bomdod":
+                    head += f"\nQuyosh chiqishi: {hm['quyosh']}"
+                events.append((t[key] - before, head))
+        if rday:
+            title = f"Ramazonning {rday}-kuni"
+            if self.s.suhoor_remind_before:
+                events.append((t["bomdod"] - timedelta(minutes=self.s.suhoor_remind_before),
+                               f"🌙 Saharlik {hm['bomdod']} da tugaydi, {self.s.suhoor_remind_before} daqiqa qoldi.\n{title}"))
+            if self.s.iftar_remind_before:
+                events.append((t["shom"] - timedelta(minutes=self.s.iftar_remind_before),
+                               f"🌙 Iftorlikka {self.s.iftar_remind_before} daqiqa qoldi ({hm['shom']})"))
+            events.append((t["shom"], f"🌙 Iftorlik vaqti! ({hm['shom']})\n{title}. Ro'zangiz qabul bo'lsin."))
+        if self.s.ramadan_reminders and not rday and self._ramadan_day(d + timedelta(days=1)) == 1:
+            nxt = self.prayer.day(d + timedelta(days=1))
+            events.append((t["xufton"], f"🌙 Ertaga Ramazon oyi boshlanadi (taxminiy sana).\n"
+                                        f"Saharlik {nxt['bomdod'].strftime('%H:%M')} gacha, "
+                                        f"iftorlik {nxt['shom'].strftime('%H:%M')} da."))
+        return sorted(events)
+
+    async def prayer_tick(self) -> None:
+        now = datetime.now(self.s.tz)
+        last_raw = self.store.get_value("prayer_last")
+        last = datetime.fromisoformat(last_raw) if last_raw else now - timedelta(minutes=1)
+        due = [(at, text) for at, text in self.prayer_events(now.date()) if last < at <= now]
+        if not due:
+            return
+        self.store.set_value("prayer_last", due[-1][0].isoformat())
+        for at, text in due:
+            if now - at <= timedelta(minutes=10):  # kompyuter o'chiq bo'lgan paytdagilar yuborilmaydi
+                await self.notify(text)
+
+    async def show_prayer_times(self, scope: str = "today") -> None:
+        today = self._today()
+        d = today + timedelta(days=1) if scope == "tomorrow" else today
+        t = {k: v.strftime("%H:%M") for k, v in self.prayer.day(d).items()}
+        label = fmt.day_name(d.isoformat(), today)
+        lines = [f"🕰 Namoz vaqtlari, Toshkent — {label}", ""]
+        lines += [f"{pr.NAMES[k]}: {t[k]}" for k in ("bomdod", "quyosh", "peshin", "asr", "shom", "xufton")]
+        rday = self._ramadan_day(d)
+        if rday:
+            lines += ["", f"🌙 Ramazonning {rday}-kuni", f"Saharlik: {t['bomdod']} gacha", f"Iftorlik: {t['shom']}"]
+        else:
+            start = self.s.ramadan_start if self.s.ramadan_start and self.s.ramadan_start > d else pr.ramadan_start(d)
+            lines += ["", f"🌙 Keyingi Ramazon: taxminan {start.day}-{fmt.MONTHS[start.month - 1]} {start.year}"]
+        await self.notify("\n".join(lines))
+
     # ------------------------------------------------------------------ voice replies to the owner
     @staticmethod
     def _wants_voice(intent: dict) -> bool:
@@ -913,7 +983,7 @@ class Assistant:
     async def read_last_aloud(self) -> None:
         """Yordamchining oxirgi mazmunli javobini ovozli xabar qilib yuboradi."""
         for role, text in reversed(self.store.recent_dialog(40)):
-            if role == "assistant" and text.strip() and not text.startswith(("🎙", "🔊", "⚠️")):
+            if role == "assistant" and text.strip() and not text.startswith(("🎙", "🔊", "⚠️", "🕌", "🌙")):
                 await self.speak_to_owner(text)
                 return
         await self.notify("O'qib beradigan oldingi javob topilmadi.")
