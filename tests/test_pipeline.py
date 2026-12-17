@@ -79,6 +79,7 @@ def make(tmp_path: Path, policy="confirm") -> Assistant:
     a.owner_id, a.owner_name = 1, "Sanjar"
     a.bot_username = None
     a._profile_lock = asyncio.Lock()
+    a._init_autoreply()
     return a
 
 

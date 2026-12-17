@@ -22,6 +22,8 @@ from .db import Store, Task, compute_remind_at
 from .directory import Candidate, Directory
 from .gemini import GeminiSTT
 from .icloud import CalDav, CalendarAuthError, CalendarError, CalendarSync
+from .autoreply import AutoReplyMixin
+from .redaction import redact
 from .llm import Claude, ClaudeError
 from .tracker import ReplyTracker
 from .voice import ElevenLabs, VoiceError
@@ -51,7 +53,7 @@ def _norm(text: str) -> str:
     return low.strip(" .,!?…") or low
 
 
-class Assistant:
+class Assistant(AutoReplyMixin):
     def __init__(self, settings: Settings):
         self.s = settings
         self.user = TelegramClient(settings.session_path, settings.api_id, settings.api_hash)
@@ -97,6 +99,7 @@ class Assistant:
         self.bot_username: str | None = None
         self._profile_lock = asyncio.Lock()
         self.prayer = pr.PrayerTimes(settings.tz)
+        self._init_autoreply()
 
     # ------------------------------------------------------------------ lifecycle
     async def start(self) -> None:
@@ -110,6 +113,7 @@ class Assistant:
             await self.bot.start(bot_token=self.s.bot_token)
             bot_me = await self.bot.get_me()
             self.bot_username = bot_me.username
+            self._bot_id = bot_me.id
             log.info("Boshqaruv boti: @%s — botga /start yozing", bot_me.username)
             self.bot.add_event_handler(self._on_bot_message, events.NewMessage(from_users=self.owner_id))
             self.bot.add_event_handler(self._on_bot_callback, events.CallbackQuery(func=lambda e: e.sender_id == self.owner_id))
@@ -117,6 +121,7 @@ class Assistant:
             self.user.add_event_handler(self._on_saved_message, events.NewMessage(chats="me"))
             log.info("Boshqaruv: Saved Messages (Saqlangan xabarlar)")
 
+        self._register_autoreply()
         if self.s.worker_tasks_command:
             self.user.add_event_handler(
                 self._on_worker_command,
@@ -143,6 +148,8 @@ class Assistant:
             self.scheduler.add_job(self.prayer_tick, "interval", seconds=30, next_run_time=datetime.now(self.s.tz))
         self.scheduler.start()
         asyncio.create_task(self.backfill_memory())
+        asyncio.create_task(self._style_samples_safe())
+        self.scheduler.add_job(self._style_samples_safe, "interval", hours=24)
         await self.notify("Yordamchi ishga tushdi. Vazifa yoki savolingizni matn yoki ovozli xabar bilan yuboring.")
 
     async def run_forever(self) -> None:
@@ -159,6 +166,7 @@ class Assistant:
 
     # ------------------------------------------------------------------ control channel
     async def notify(self, text: str, buttons=None) -> None:
+        text = redact(text)
         self.store.add_dialog("assistant", text)
         parts = fmt.split_message(text)
         for i, part in enumerate(parts):
@@ -170,7 +178,8 @@ class Assistant:
 
     async def _on_bot_message(self, event: events.NewMessage.Event) -> None:
         if event.raw_text and event.raw_text.strip() == "/start":
-            await event.reply("Salom! Men sizning yordamchingizman. Vazifa yoki savolingizni yuboring.")
+            await event.reply("Salom! Men sizning yordamchingizman. Vazifa yoki savolingizni yuboring.\n\n"
+                              "Buyruqlar: /holat, /pauza, /davom, /profil")
             return
         await self._handle_owner_message(event.message)
 
@@ -191,6 +200,10 @@ class Assistant:
             await self.confirm_draft(draft_id)
         elif action == "text":  # eski tugmalar uchun
             await self.confirm_draft(draft_id)
+        elif action == "arsend":
+            await self.confirm_auto_reply(draft_id)
+        elif action == "arskip":
+            await self.skip_auto_reply(draft_id)
         elif action == "cancel":
             await self.cancel_draft(draft_id)
         elif action == "done":
@@ -209,7 +222,9 @@ class Assistant:
             if not variants:
                 return
             text = variants[0]
-            if await self._handle_quick_reply(text):
+            if await self.handle_owner_command(text) or await self.handle_interview(text):
+                return
+            if await self._quick_auto_reply(text) or await self._handle_quick_reply(text):
                 return
             text = self._drop_rejected_draft(text)
             await self.handle_command(text, from_voice=bool(msg.voice or msg.audio), variants=variants)
@@ -515,6 +530,7 @@ class Assistant:
             now=send_at.astimezone(self.s.tz) if send_at else datetime.now(self.s.tz),
             is_task=is_task,
             repeat_text=rec.describe(repeat, clock) if repeat else "",
+            style_samples=self.store.get_memory("style_samples"),
         )
         qc = await self.claude.quality_check(
             message=composed["message"], task=intent["task"], due_label=due_label, chat_history=history
@@ -672,7 +688,7 @@ class Assistant:
 
     async def deliver(self, peer_id: int, text: str) -> str:
         """Chat va guruhlarga xabar faqat matn ko'rinishida ketadi."""
-        await self.user.send_message(peer_id, text)
+        await self.send_as_owner(peer_id, text)
         return "matn"
 
     # ------------------------------------------------------------------ reminders
@@ -732,7 +748,7 @@ class Assistant:
             )
         except ClaudeError:
             text = f"Eslatma: {task.description} ({task.due_label()})"
-        await self.user.send_message(task.assignee_id, text)
+        await self.send_as_owner(task.assignee_id, text)
 
     async def calendar_tick(self) -> None:
         try:

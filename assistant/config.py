@@ -16,6 +16,13 @@ def _bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "ha", "on"}
 
 
+def _choice(name: str, default: str, allowed: set[str]) -> str:
+    value = (os.getenv(name) or default).strip().lower()
+    if value not in allowed:
+        raise SystemExit(f"{name} faqat {', '.join(sorted(allowed))} bo'lishi mumkin")
+    return value
+
+
 def _date(name: str) -> date | None:
     raw = (os.getenv(name) or "").strip()
     if not raw:
@@ -93,6 +100,11 @@ class Settings:
     backfill_voice_limit: int = 30
     profile_update_every: int = 20
     max_files_per_summary: int = 5
+    # Avto-javob: sizga shaxsiyda yozganlarga sizning nomingizdan javob
+    auto_reply: str = "off"  # off | preview | auto
+    auto_reply_wait_seconds: int = 60
+    owner_takeover_minutes: int = 15
+    style_samples_count: int = 30
     # Namoz vaqtlari (Toshkent) va Ramazon
     prayer_reminders: bool = True
     prayer_list: tuple[str, ...] = ("bomdod", "peshin", "asr", "shom", "xufton")
@@ -174,6 +186,10 @@ def load_settings(env_file: str | None = None) -> Settings:
         backfill_voice_limit=int(os.getenv("BACKFILL_VOICE_LIMIT") or 30),
         profile_update_every=int(os.getenv("PROFILE_UPDATE_EVERY") or 20),
         max_files_per_summary=int(os.getenv("MAX_FILES_PER_SUMMARY") or 5),
+        auto_reply=_choice("AUTO_REPLY", "preview", {"off", "preview", "auto"}),
+        auto_reply_wait_seconds=max(0, int(os.getenv("AUTO_REPLY_WAIT_SECONDS") or 60)),
+        owner_takeover_minutes=max(0, int(os.getenv("OWNER_TAKEOVER_MINUTES") or 15)),
+        style_samples_count=max(0, int(os.getenv("STYLE_SAMPLES") or 30)),
         prayer_reminders=_bool("PRAYER_REMINDERS", True),
         prayer_list=_prayer_list(),
         prayer_remind_before=int(os.getenv("PRAYER_REMIND_BEFORE_MINUTES") or 0),
