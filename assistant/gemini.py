@@ -26,13 +26,23 @@ class GeminiSTT:
         self.models = [m for m in dict.fromkeys([model, fallback_model]) if m]
         self.http = httpx.AsyncClient(timeout=45, headers={"x-goog-api-key": api_key})
 
-    async def speech_to_text(self, audio: bytes, filename: str = "voice.ogg") -> str:
+    async def transcribe_variants(self, audio: bytes, names: list[str] | None = None) -> list[str]:
+        """ElevenLabs bilan bir xil interfeys: Gemini bitta variant qaytaradi."""
+        text = await self.speech_to_text(audio, names=names)
+        return [text] if text else []
+
+    async def speech_to_text(self, audio: bytes, filename: str = "voice.ogg", names: list[str] | None = None,
+                             **_: object) -> str:
         ext = filename[filename.rfind("."):].lower() if "." in filename else ".ogg"
+        prompt = TRANSCRIBE_PROMPT
+        if names:
+            # Ismlarni to'g'ri yozishi uchun tanish odamlar va guruhlar ro'yxati
+            prompt += "\nGapda shu ismlar uchrashi mumkin, ularni aynan shunday yoz: " + ", ".join(names[:60])
         body = {
             "contents": [{
                 "parts": [
                     {"inline_data": {"mime_type": _MIME.get(ext, "audio/ogg"), "data": base64.b64encode(audio).decode()}},
-                    {"text": TRANSCRIBE_PROMPT},
+                    {"text": prompt},
                 ]
             }],
             "generationConfig": {"temperature": 0},

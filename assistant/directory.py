@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import difflib
 import re
+import time
 from dataclasses import dataclass
 
 from telethon import TelegramClient, functions, utils
@@ -85,9 +86,12 @@ class Directory:
     def __init__(self, client: TelegramClient):
         self.client = client
         self._cache: list[Candidate] | None = None
+        self._recent: list[str] = []
+        self._loaded_at = 0.0
 
     async def refresh(self) -> None:
         cands: dict[int, Candidate] = {}
+        recent: list[str] = []
         contacts = await self.client(functions.contacts.GetContactsRequest(hash=0))
         for u in getattr(contacts, "users", []):
             if isinstance(u, User) and not u.bot and not u.is_self:
@@ -95,6 +99,8 @@ class Directory:
         async for d in self.client.iter_dialogs(limit=500):
             ent = d.entity
             pid = utils.get_peer_id(ent)
+            if d.name and (d.is_group or (isinstance(ent, User) and not ent.bot and not ent.is_self)):
+                recent.append(d.name)
             if isinstance(ent, User):
                 if ent.bot or ent.is_self or ent.id in cands:
                     continue
@@ -103,11 +109,23 @@ class Directory:
                 kind = "channel" if d.is_channel and not d.is_group else "group"
                 cands[pid] = Candidate(pid, d.name, getattr(ent, "username", None), kind, False)
         self._cache = list(cands.values())
+        self._recent = recent
+        self._loaded_at = time.monotonic()
+
+    async def recent_names(self, limit: int = 70) -> list[str]:
+        """Oxirgi yozishilgan odam va guruhlar: ismlarni ovozdan to'g'ri tanish uchun."""
+        if self._cache is None or time.monotonic() - self._loaded_at > 1800:
+            await self.refresh()
+        return list(dict.fromkeys(self._recent))[:limit]
 
     async def search(self, query: str, limit: int = 5) -> list[Candidate]:
         if self._cache is None:
             await self.refresh()
         assert self._cache is not None
+        # Nomi aynan mos (shu jumladan "." kabi belgili guruh nomlari)
+        exact = [c for c in self._cache if c.name.strip().lower() == query.strip().lower()]
+        if len(exact) == 1:
+            return [Candidate(**{**exact[0].__dict__, "score": 1.0})]
         scored = []
         for c in self._cache:
             s = score_candidate(query, c)

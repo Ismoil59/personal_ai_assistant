@@ -6,7 +6,7 @@ u nima qilish kerakligini tushunadi va bajaradi:
 - **Vazifa topshirish.** "Alisherga ertaga soat 3 gacha hisobotni tayyorlashni ayt" deysiz.
   Yordamchi Alisherni kontaktlaringiz va chatlaringiz orasidan topadi, u bilan avvalgi yozishmani
   o'qiydi, **o'sha chatda qaysi tilda yozishilgan bo'lsa o'sha tilda** xabar yozadi, sifat nazoratidan
-  o'tkazadi va sizning nomingizdan **ovozli xabar** (ElevenLabs) qilib yuboradi.
+  o'tkazadi va sizning nomingizdan **matn** qilib yuboradi. Chat va guruhlarga xabar har doim matn bo'lib ketadi.
 - **Eslatmalar.**
   - Vaqti aytilmagan vazifa: o'sha kuni ertalab (standart 08:00) eslatiladi.
   - Vaqti aytilgan vazifa: 10 daqiqa oldin eslatiladi.
@@ -14,16 +14,29 @@ u nima qilish kerakligini tushunadi va bajaradi:
   - Ishchiga berilgan vazifa bo'yicha ishchining o'ziga ham eslatma boradi (o'chirish mumkin).
 - **Ishchilar tarixi.** "Alisherga oxirgi qanday vazifalar berilgan?" deb so'rasangiz, ro'yxatni ko'rsatadi.
   Ishchi sizga `/vazifalar` deb yozsa, unga oxirgi vazifalari avtomatik ko'rsatiladi.
-- **Fayllarni o'qib berish (yangi agent).** "Tahlilchidan kelgan smetaning mazmunini chiqarib ber",
+- **Takrorlanuvchi vazifalar.** "Har dushanba 9:00 da Abdullohdan hisobot so'ra". Matnni bir marta tasdiqlaysiz,
+  keyin har safar aynan o'sha matn yuboriladi. "Takrorlanuvchilarni ko'rsat", "T1 ni to'xtat".
+- **Bajarilganini kuzatish.** Ishchi "bajarildi" deb javob yozsa, vazifa yopiladi va sizga xabar keladi.
+  Muddat o'tsa, ishchiga bir marta eslatiladi (08:00 dan 21:00 gacha).
+- **Haftalik hisobot.** Dushanba 09:00 da yoki "haftalik hisobotni ko'rsat" desangiz: kim nechta bajargan, nimalar kechikkan.
+- **Fayllarni o'qib berish.** "Tahlilchidan kelgan smetaning mazmunini chiqarib ber",
   "Buxgalterdan kelgan excel faylni o'qib ber", "Sotuv guruhidagi oxirgi 3 ta faylga xulosa qil".
-  Yordamchi kerakli chatni topadi, faylni yuklab o'qiydi va qisqa xulosa beradi: smetada umumiy summa,
-  eng katta xarajatlar va shubhali qatorlar; Excel'da jami kirim/chiqim/qoldiq va g'alati qiymatlar;
-  shartnomada summa, muddat va xavfli bandlar. PDF, Word, Excel, PowerPoint, rasm, matn va ovozli
-  fayllarni o'qiydi. Lavozim ("buxgalter") kontakt nomida bo'lmasa, oxirgi chatlardagi mos faylni qidiradi.
-- **Xotira.** Botga yozgan barcha matn va ovozli xabarlaringiz saqlanadi va agentlarga kontekst sifatida
-  beriladi ("unga ham ayt", "o'sha faylni" kabi gaplarni tushunadi). Birinchi ishga tushishda eski
-  yozishmalaringiz ham o'qiladi. Shulardan "siz haqingizda" profil tuziladi (xodimlar, lavozimlar, kimga
-  qaysi tilda yozasiz) va har 20 xabarda yangilanadi. "Eslab qol: Nodira — buxgalter" deb aniq o'rgatishingiz mumkin.
+  Yordamchi chatni topadi, faylni o'qiydi va xulosa beradi: smetada umumiy summa, eng katta xarajatlar va
+  shubhali qatorlar; Excel'da jami kirim/chiqim/qoldiq; shartnomada summa, muddat va xavfli bandlar.
+  PDF, Word, Excel, PowerPoint, rasm, matn va ovozli fayllarni o'qiydi. Lavozim ("buxgalter") kontakt
+  nomida bo'lmasa, oxirgi chatlardagi mos faylni qidiradi.
+- **Siz haqingizda xotira.** Suhbatlaringizdan (birinchi ishga tushishda eskilaridan ham) "siz haqingizda"
+  profil tuziladi: xodimlar, lavozimlar, kimga qaysi tilda yozasiz. "Eslab qol: Nodira — buxgalter" deb
+  aniq o'rgatishingiz mumkin.
+- **Ovozli xabarlar.** Unga ovozli buyruq yuborsangiz, u tushunadi (Gemini). Chatlardagi ovozli xabarlarni ham
+  o'qiydi. Javoblar odatda matn bo'ladi. Xulosa, ro'yxat yoki javobni ovozda eshitmoqchi bo'lsangiz,
+  "ovozli xabarda jo'nat" deng: masalan "Buxgalterdan kelgan excelning xulosasini ovozli xabarda jo'nat".
+  Ovozli javob faqat sizga keladi.
+- **Namoz vaqtlari.** Toshkent vaqti bo'yicha bomdod, peshin, asr, shom va xufton vaqti kirganda eslatadi.
+  "Bugun namoz vaqtlari", "iftorlik qachon" deb so'rasangiz jadvalni ko'rsatadi. Ramazon oyida saharlik tugashidan
+  30 daqiqa oldin va iftorlikdan 10 daqiqa oldin hamda iftorlik vaqtida eslatadi. Vaqtlar internetsiz hisoblanadi va
+  O'zbekiston musulmonlari idorasi jadvaliga 1 daqiqagacha aniqlikda mos. Ramazon boshlanishi taxminiy taqvimdan olinadi,
+  rasman e'lon qilinganda `.env` ga `RAMADAN_START` yozib qo'ying.
 - **Savollarga javob.** Oddiy savollarga Claude javob beradi.
 - **Shaxsiy eslatmalar.** "Ertaga soat 10 da bankka borishimni eslat".
 - **Holatni o'zgartirish.** "#5 bajarildi", "#7 ni bekor qil", "bugungi vazifalar", "ertangi vazifalar".
@@ -34,14 +47,17 @@ u nima qilish kerakligini tushunadi va bajaradi:
 |---|---|
 | Telethon (userbot) | Sizning akkauntingizga ulanadi, xabarlar **sizning nomingizdan** ketadi |
 | Boshqaruv boti (ixtiyoriy) | Buyruqlarni shu botga yozasiz; tasdiqlash tugmalari chiqadi. Bot bo'lmasa — "Saqlangan xabarlar" (Saved Messages) ishlatiladi |
+| Kontekst agenti | Qabul qiluvchi bilan yozishmani o'qiydi: eskisini xulosa qilib eslab qoladi, oxirgi xabarlarni to'liq beradi. Keyingi safar faqat yangi xabarlarni o'qiydi |
 | Claude API | Buyruqni tushunish, xabar yozish, tilni aniqlash, sifat nazorati, savollarga javob |
-| Gemini | Ovozli buyruqni matnga o'girish (STT). `GEMINI_API_KEY` bo'lmasa ElevenLabs ishlatiladi |
-| ElevenLabs | Ishchiga ovozli xabar (TTS), sizning klonlangan ovozingizda |
+| Gemini | Ovozli xabarlarni matnga o'girish (STT). `GEMINI_API_KEY` bo'lmasa ElevenLabs ishlatiladi |
+| ElevenLabs | Faqat sizga ovozli javob (TTS), sizning klonlangan ovozingizda, "ovozli xabarda jo'nat" desangiz |
+| iCloud kalendari (ixtiyoriy) | Vaqti bor vazifalar iPhone'dagi "Yordamchi" kalendariga signal bilan qo'shiladi |
 | SQLite | Vazifalar va tarix (`data/assistant.db`) |
 | APScheduler | Eslatmalar va kechki ro'yxat |
 
 Standart holatda yordamchi ishchiga yuborishdan oldin sizga **qoralamani ko'rsatadi** va
-"✅ Yuborish" / "❌ Bekor" (yoki `ha` / `yo'q`) javobingizni kutadi. `.env` da `SEND_POLICY=auto`
+"✅ Yuborish" / "❌ Bekor" (yoki `ha` / `yo'q`) javobingizni kutadi. 5 daqiqada javob bo'lmasa,
+xabar o'zi yuboriladi (`AUTO_SEND_MINUTES`). `.env` da `SEND_POLICY=auto`
 qilsangiz, sifat nazoratidan o'tgan xabarlar darhol yuboriladi.
 
 ## Kerakli narsalar
@@ -52,7 +68,7 @@ qilsangiz, sifat nazoratidan o'tgan xabarlar darhol yuboriladi.
 4. **Claude API kaliti** (`ANTHROPIC_API_KEY`): Anthropic API'ga kirish beradigan kalit
    (masalan [console.anthropic.com](https://console.anthropic.com) → API Keys).
 5. **ElevenLabs API kaliti** va **ovoz ID si** (`ELEVENLABS_VOICE_ID`): elevenlabs.io → Voices.
-   O'z ovozingizni klonlab, o'sha ID ni qo'ysangiz, ishchilar sizning ovozingizni eshitadi.
+   Faqat sizga ovozli javob uchun kerak ("ovozli xabarda jo'nat" desangiz). Ishchilarga ovoz yuborilmaydi.
    O'zbek tili uchun `eleven_v3` modeli tavsiya etiladi.
 6. **Gemini API kaliti** (`GEMINI_API_KEY`): [aistudio.google.com](https://aistudio.google.com) → Get API key.
    Ovozli xabarlarni matnga o'girish uchun.
@@ -120,7 +136,15 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | O'zgaruvchi | Standart | Izoh |
 |---|---|---|
 | `SEND_POLICY` | `confirm` | `confirm` — avval sizga qoralama; `auto` — sifat nazoratidan o'tsa darhol yuboradi |
-| `DELIVERY_MODE` | `voice` | `voice`, `text` yoki `both` |
+| `AUTO_SEND_MINUTES` | `5` | `confirm` rejimida javob bo'lmasa, necha daqiqadan keyin o'zi yuboriladi (`0` = hech qachon) |
+| `ELEVENLABS_STT_LANGUAGE` | `uz` | Ovozli buyruqlar tili yoki `auto` |
+| `CONTEXT_MAX_MESSAGES` | `1000` | Chatdan birinchi marta o'qiladigan xabarlar soni |
+| `TRANSCRIBE_CHAT_VOICE` | `true` | Chatdagi oxirgi ovozli xabarlarni ham o'qish (ElevenLabs krediti) |
+| `ELEVENLABS_STT_SECOND_MODEL` | `scribe_v2` | Ovozni ikkinchi modelda ham o'qib solishtirish; `off` = o'chirish |
+| `SHARE_CHAT_NAMES` | `true` | Oxirgi chatlar nomi ovozni tanishda yordam beradi (ElevenLabs va Claude'ga yuboriladi) |
+| `ICLOUD_EMAIL`, `ICLOUD_APP_PASSWORD` | bo'sh | iPhone kalendari uchun; parol [account.apple.com](https://account.apple.com) da yaratiladi (App-Specific Passwords) |
+| `TRACK_COMPLETION` | `true` | Ishchi javobidan bajarilganini aniqlash va muddat o'tsa eslatish |
+| `WEEKLY_REPORT_DAY`, `WEEKLY_REPORT_TIME` | `1`, `09:00` | Haftalik hisobot kuni (1 = dushanba, 0 = o'chirilgan) va vaqti |
 | `MORNING_REMINDER_TIME` | `08:00` | Vaqtsiz vazifalar uchun ertalabki eslatma |
 | `DAILY_DIGEST_TIME` | `21:00` | Ertangi vazifalar ro'yxati |
 | `REMIND_BEFORE_MINUTES` | `10` | Vaqtli vazifadan necha daqiqa oldin |
@@ -131,12 +155,15 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `TIMEZONE` | `Asia/Tashkent` | Vaqt zonasi |
 | `STT_PROVIDER` | `gemini` | Ovozni matnga o'girish: `gemini` yoki `elevenlabs` |
 | `GEMINI_STT_MODEL` | `gemini-flash-lite-latest` | Gemini modeli (band bo'lsa `gemini-3.5-flash` ga o'tadi) |
-| `BACKFILL_LIMIT` | `300` | Birinchi ishga tushishda nechta eski xabar o'qilsin |
+| `BACKFILL_LIMIT` | `300` | Birinchi ishga tushishda nechta eski xabardan profil tuzilsin |
 | `BACKFILL_VOICE_LIMIT` | `30` | Shulardan nechta ovozli xabar matnga o'girilsin |
 | `PROFILE_UPDATE_EVERY` | `20` | Har nechta xabarda "siz haqingizda" profil yangilansin |
+| `PRAYER_REMINDERS`, `PRAYER_LIST` | `true`, hammasi | Namoz eslatmalari va qaysi namozlar |
+| `PRAYER_REMIND_BEFORE_MINUTES` | `0` | Namozdan necha daqiqa oldin eslatilsin |
+| `RAMADAN_REMINDERS` | `true` | Ramazonda saharlik va iftorlik eslatmasi |
+| `SAHARLIK_REMIND_BEFORE_MINUTES`, `IFTORLIK_REMIND_BEFORE_MINUTES` | `30`, `10` | Saharlik tugashidan va iftorlikdan necha daqiqa oldin |
+| `RAMADAN_START` | bo'sh | Ramazon boshlanish sanasi (rasmiy), masalan `2027-02-08` |
 | `MAX_FILES_PER_SUMMARY` | `5` | Fayl agenti bir so'rovda ko'pi bilan nechta fayl o'qisin |
-
-Agentlarning ko'rsatmalari `assistant/prompts.py` faylida: ularni o'zgartirib, xulqini sozlash mumkin.
 
 ## Xavfsizlik va ogohlantirishlar
 
