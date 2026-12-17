@@ -49,11 +49,6 @@ COMMAND_SCHEMA: dict[str, Any] = {
         "task": {"type": "string", "description": "Vazifaning to'liq mazmuni. Bo'lmasa bo'sh satr."},
         "due_date": {"type": "string", "description": "YYYY-MM-DD yoki bo'sh satr"},
         "due_time": {"type": "string", "description": "HH:MM (24 soat) yoki bo'sh satr"},
-        "delivery": {
-            "type": "string",
-            "enum": ["", "text", "voice", "both"],
-            "description": "Egasi xabar qanday yuborilishini aytgan bo'lsa: matn/yozma -> text, ovozli -> voice, ikkalasi -> both. Aytmagan bo'lsa bo'sh.",
-        },
         "list_scope": {"type": "string", "enum": ["today", "tomorrow", "all", ""]},
         "send_date": {"type": "string", "description": "Xabar keyinroq yuborilsin deyilsa: YYYY-MM-DD. Aks holda bo'sh."},
         "send_time": {"type": "string", "description": "Xabar yuboriladigan vaqt HH:MM. Hozir yuborilsa bo'sh."},
@@ -82,14 +77,14 @@ COMMAND_SCHEMA: dict[str, Any] = {
         "file_count": {"type": "integer", "description": "summarize_files: nechta fayl ('oxirgi fayl' -> 1). Aytilmasa 0."},
         "days": {"type": "integer", "description": "summarize_files: necha kunlik ('bugungi' -> 1). Aytilmasa 0."},
         "memory_fact": {"type": "string", "description": "remember: eslab qolinadigan fakt. Aks holda bo'sh."},
-        "voice_reply": {"type": "boolean", "description": "Egasi javobni ovozli xabar qilib berishni so'radi."},
+        "voice_reply": {"type": "boolean", "description": "Egasi javobni O'ZIGA ovozli xabarda jo'natishni aniq so'radi."},
         "reply": {
             "type": "string",
             "description": "question/unclear uchun egaga javob (egasi yozgan tilda). Boshqa holatda bo'sh.",
         },
     },
     "required": [
-        "action", "recipient_query", "task", "due_date", "due_time", "delivery", "list_scope", "send_date", "send_time", "repeat", "recurring_id", "draft_id", "replaces_task_id",
+        "action", "recipient_query", "task", "due_date", "due_time", "list_scope", "send_date", "send_time", "repeat", "recurring_id", "draft_id", "replaces_task_id",
         "task_id", "file_query", "file_count", "days", "memory_fact", "voice_reply", "reply",
     ],
     "additionalProperties": False,
@@ -181,10 +176,15 @@ Qoidalar:
   Misollar: "Tahlilchidan kelgan smetaning mazmunini chiqarib ber" -> recipient_query="tahlilchi", file_query="smeta", file_count=1.
   "Buxgalterdan kelgan excel faylni o'qib ber" -> recipient_query="buxgalter", file_query="excel", file_count=1.
   "Sotuv guruhidagi oxirgi 3 ta faylga xulosa" -> recipient_query="Sotuv", file_count=3.
-- OVOZLI JAVOB: egasi yordamchining OLDINGI javobini ovozda eshitmoqchi bo'lsa ("ovozli xabar qilib o'qib ber",
-  "buni ovozda ayt", "o'qib ber") -> read_aloud. Yangi savolga javobni ovozli so'rasa ("ovozli qilib ayt, ertaga
-  nima ishlar bor") -> odatdagi action va voice_reply=true. Boshqa hollarda voice_reply=false.
-  Bu ishchiga yuboriladigan xabarning qanday ketishi (delivery) bilan aralashtirilmasin.
+- OVOZLI JAVOB (faqat egasining o'ziga): javoblar odatda matn. voice_reply=true faqat egasi "ovozli", "ovozda",
+  "ovozli xabarda jo'nat", "голосом" kabi so'z bilan javobni o'ziga ovozda yuborishni ANIQ so'rasa.
+  "O'qib ber", "xulosa qil", "ayt" so'zlarining o'zi ovoz degani emas: "excel faylni o'qib ber" -> summarize_files, voice_reply=false.
+  Yangi narsaning xulosasini/javobini ovozda so'rasa -> odatdagi action va voice_reply=true.
+  Misollar: "Buxgalterdan kelgan excelning xulosasini ovozli xabarda jo'nat" -> summarize_files, voice_reply=true.
+  "Ertangi vazifalarni ovozli qilib ayt" -> list_tasks, voice_reply=true.
+  Yordamchining OLDINGI javobini ovozda eshitmoqchi bo'lsa ("buni ovozli xabarda jo'nat", "shuni ovozda ayt") -> read_aloud.
+  Ishchilarga, chatlarga va guruhlarga yuboriladigan xabarlar HAR DOIM matn: "unga ovozli yubor" desa ham
+  assign_task/send_message qiling, "ovozli" so'zini task ga qo'shmang, voice_reply=false.
 - "Eslab qol: Nodira — buxgalter, unga ruscha yozaman" -> remember, memory_fact ga qisqa fakt.
 - "Egasi haqida" bo'limidagi ma'lumotlardan foydalaning: laqab yoki lavozim bilan aytilgan odamni shu yerdan toping.
 - Boshqa savollarga -> question, reply maydoniga qisqa va aniq javob yozing.
@@ -204,8 +204,8 @@ SUHBAT KONTEKSTI: egasi bilan oldingi suhbat beriladi. Yangi xabarni o'sha suhba
 - Vazifa o'sha odam bilan yozishmadagi ishga ishora qilsa ("kechagi gaplashgan ishimizni tezlatsin"), unclear qilmang:
   egasining gapini task ga yozing, tafsilotni chat tarixini ko'radigan agent topadi.
 
-YUBORISH TURI: "matn qilib yubor", "yozma jo'nat", "текстом" -> delivery=text; "ovozli yubor" -> voice.
-Bu gap vazifaning o'zi emas, uni task ga qo'shmang. "Matn tayyorlasin" kabi gap esa vazifaning mazmuni, delivery emas.
+YUBORISH TURI: chatlarga xabar har doim matn bo'lib ketadi. "Matn qilib yubor", "yozma jo'nat", "текстом" kabi gap
+vazifaning o'zi emas, uni task ga qo'shmang. "Matn tayyorlasin" kabi gap esa vazifaning mazmuni.
 
 OVOZLI XABAR: matn ovozdan avtomatik yozib olingan bo'lsa, unda noto'g'ri eshitilgan so'zlar
 bo'lishi mumkin (o'zbek shevasi, ruscha aralash so'zlar, buzilgan ismlar).

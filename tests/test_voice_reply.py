@@ -1,6 +1,5 @@
 """Egaga ovozli javob: "ovozli xabar qilib o'qib ber"."""
 import asyncio
-from dataclasses import replace
 
 from assistant import formatting as fmt
 from tests.test_memory_and_files import _cmd, _with_command
@@ -41,9 +40,22 @@ def test_answer_with_voice_reply_flag_and_policy(tmp_path):
     asyncio.run(a.handle_command("salom"))
     assert a.voice.spoken == []  # standart: faqat so'ralganda
 
-    a.s = replace(a.s, owner_voice_reply="always")
-    asyncio.run(a.handle_command("salom"))
-    assert a.voice.spoken == ["Salom"]
+    # Ovozli buyruq berilgan bo'lsa ham, so'ralmasa javob matn bo'ladi
+    asyncio.run(a.handle_command("salom", from_voice=True))
+    assert a.voice.spoken == []
+
+
+def test_list_tasks_read_aloud_on_request(tmp_path):
+    a = make(tmp_path)
+    a.voice = TTS()
+    _with_command(a, _cmd(action="list_tasks", list_scope="all", voice_reply=True))
+    asyncio.run(a.handle_command("vazifalarni ovozli xabarda jo'nat"))
+    assert len(a.voice.spoken) == 1 and a.voice.spoken[0]
+
+    a.voice.spoken.clear()
+    _with_command(a, _cmd(action="list_tasks", list_scope="all"))
+    asyncio.run(a.handle_command("vazifalarni ko'rsat"))
+    assert a.voice.spoken == []
 
 
 def test_speech_chunks_split_long_text():

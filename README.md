@@ -6,7 +6,7 @@ u nima qilish kerakligini tushunadi va bajaradi:
 - **Vazifa topshirish.** "Alisherga ertaga soat 3 gacha hisobotni tayyorlashni ayt" deysiz.
   Yordamchi Alisherni kontaktlaringiz va chatlaringiz orasidan topadi, u bilan avvalgi yozishmani
   o'qiydi, **o'sha chatda qaysi tilda yozishilgan bo'lsa o'sha tilda** xabar yozadi, sifat nazoratidan
-  o'tkazadi va sizning nomingizdan **ovozli xabar** (ElevenLabs) qilib yuboradi.
+  o'tkazadi va sizning nomingizdan **matn** qilib yuboradi. Chat va guruhlarga xabar har doim matn bo'lib ketadi.
 - **Eslatmalar.**
   - Vaqti aytilmagan vazifa: o'sha kuni ertalab (standart 08:00) eslatiladi.
   - Vaqti aytilgan vazifa: 10 daqiqa oldin eslatiladi.
@@ -28,6 +28,10 @@ u nima qilish kerakligini tushunadi va bajaradi:
 - **Siz haqingizda xotira.** Suhbatlaringizdan (birinchi ishga tushishda eskilaridan ham) "siz haqingizda"
   profil tuziladi: xodimlar, lavozimlar, kimga qaysi tilda yozasiz. "Eslab qol: Nodira — buxgalter" deb
   aniq o'rgatishingiz mumkin.
+- **Ovozli xabarlar.** Unga ovozli buyruq yuborsangiz, u tushunadi (Gemini). Chatlardagi ovozli xabarlarni ham
+  o'qiydi. Javoblar odatda matn bo'ladi. Xulosa, ro'yxat yoki javobni ovozda eshitmoqchi bo'lsangiz,
+  "ovozli xabarda jo'nat" deng: masalan "Buxgalterdan kelgan excelning xulosasini ovozli xabarda jo'nat".
+  Ovozli javob faqat sizga keladi.
 - **Savollarga javob.** Oddiy savollarga Claude javob beradi.
 - **Shaxsiy eslatmalar.** "Ertaga soat 10 da bankka borishimni eslat".
 - **Holatni o'zgartirish.** "#5 bajarildi", "#7 ni bekor qil", "bugungi vazifalar", "ertangi vazifalar".
@@ -41,7 +45,7 @@ u nima qilish kerakligini tushunadi va bajaradi:
 | Kontekst agenti | Qabul qiluvchi bilan yozishmani o'qiydi: eskisini xulosa qilib eslab qoladi, oxirgi xabarlarni to'liq beradi. Keyingi safar faqat yangi xabarlarni o'qiydi |
 | Claude API | Buyruqni tushunish, xabar yozish, tilni aniqlash, sifat nazorati, savollarga javob |
 | Gemini | Ovozli xabarlarni matnga o'girish (STT). `GEMINI_API_KEY` bo'lmasa ElevenLabs ishlatiladi |
-| ElevenLabs | Ishchiga ovozli xabar (TTS), sizning klonlangan ovozingizda |
+| ElevenLabs | Faqat sizga ovozli javob (TTS), sizning klonlangan ovozingizda, "ovozli xabarda jo'nat" desangiz |
 | iCloud kalendari (ixtiyoriy) | Vaqti bor vazifalar iPhone'dagi "Yordamchi" kalendariga signal bilan qo'shiladi |
 | SQLite | Vazifalar va tarix (`data/assistant.db`) |
 | APScheduler | Eslatmalar va kechki ro'yxat |
@@ -59,7 +63,7 @@ qilsangiz, sifat nazoratidan o'tgan xabarlar darhol yuboriladi.
 4. **Claude API kaliti** (`ANTHROPIC_API_KEY`): Anthropic API'ga kirish beradigan kalit
    (masalan [console.anthropic.com](https://console.anthropic.com) → API Keys).
 5. **ElevenLabs API kaliti** va **ovoz ID si** (`ELEVENLABS_VOICE_ID`): elevenlabs.io → Voices.
-   O'z ovozingizni klonlab, o'sha ID ni qo'ysangiz, ishchilar sizning ovozingizni eshitadi.
+   Faqat sizga ovozli javob uchun kerak ("ovozli xabarda jo'nat" desangiz). Ishchilarga ovoz yuborilmaydi.
    O'zbek tili uchun `eleven_v3` modeli tavsiya etiladi.
 6. **Gemini API kaliti** (`GEMINI_API_KEY`): [aistudio.google.com](https://aistudio.google.com) → Get API key.
    Ovozli xabarlarni matnga o'girish uchun.
@@ -136,7 +140,6 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `ICLOUD_EMAIL`, `ICLOUD_APP_PASSWORD` | bo'sh | iPhone kalendari uchun; parol [account.apple.com](https://account.apple.com) da yaratiladi (App-Specific Passwords) |
 | `TRACK_COMPLETION` | `true` | Ishchi javobidan bajarilganini aniqlash va muddat o'tsa eslatish |
 | `WEEKLY_REPORT_DAY`, `WEEKLY_REPORT_TIME` | `1`, `09:00` | Haftalik hisobot kuni (1 = dushanba, 0 = o'chirilgan) va vaqti |
-| `DELIVERY_MODE` | `voice` | `voice`, `text` yoki `both`. Buyruqda "matn qilib yubor" desangiz, o'sha xabar matn bo'lib ketadi |
 | `MORNING_REMINDER_TIME` | `08:00` | Vaqtsiz vazifalar uchun ertalabki eslatma |
 | `DAILY_DIGEST_TIME` | `21:00` | Ertangi vazifalar ro'yxati |
 | `REMIND_BEFORE_MINUTES` | `10` | Vaqtli vazifadan necha daqiqa oldin |
@@ -150,7 +153,6 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `BACKFILL_LIMIT` | `300` | Birinchi ishga tushishda nechta eski xabardan profil tuzilsin |
 | `BACKFILL_VOICE_LIMIT` | `30` | Shulardan nechta ovozli xabar matnga o'girilsin |
 | `PROFILE_UPDATE_EVERY` | `20` | Har nechta xabarda "siz haqingizda" profil yangilansin |
-| `OWNER_VOICE_REPLY` | `ask` | Yordamchi sizga qachon ovozli javob bersin: `ask` ("ovozli qilib o'qib ber" desangiz), `voice_in` (siz ovozli yozsangiz ham), `always` |
 | `MAX_FILES_PER_SUMMARY` | `5` | Fayl agenti bir so'rovda ko'pi bilan nechta fayl o'qisin |
 
 ## Xavfsizlik va ogohlantirishlar

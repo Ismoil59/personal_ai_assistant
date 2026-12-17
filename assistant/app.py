@@ -30,12 +30,14 @@ log = logging.getLogger(__name__)
 BOT_MARK = "🤖 "  # Saved Messages rejimida o'z javoblarimizni ajratish uchun
 YES = {"ha", "xa", "yes", "ok", "yubor", "yuborish", "send", "да", "✅", "+"}
 NO = {"yo'q", "yoq", "yo‘q", "no", "bekor", "cancel", "нет", "❌", "-"}
-# Tayyor qoralamaga javob: "matn qilib yubor", "ha, matn ko'rinishida jo'nat", "yozma yubor", "текстом"
+# Tayyor qoralamaga javob. Xabarlar har doim matn bo'lib ketadi, "matn qilib yubor" ham "ha" deganidir
 AS_TEXT = re.compile(
     r"(ha,? )?(buni |uni )?(matn|yozma|tekst|текст(ом)?)( (qilib|ko'rinishida|shaklida|holda|tarzda))?"
     r"( (yubor|jo'nat)\w*)?"
 )
 UTC = ZoneInfo("UTC")
+# Egasi "ovozli xabarda jo'nat" desa, javobi ovozda ham beriladigan buyruqlar
+VOICE_READABLE = {"list_tasks", "weekly_report", "worker_history", "list_recurring"}
 
 
 QUIET_FROM = time(21, 0)  # shundan keyin ishchilarga muddat eslatilmaydi
@@ -183,8 +185,8 @@ class Assistant:
             return
         if action == "send":
             await self.confirm_draft(draft_id)
-        elif action == "text":
-            await self.confirm_draft(draft_id, delivery="text")
+        elif action == "text":  # eski tugmalar uchun
+            await self.confirm_draft(draft_id)
         elif action == "cancel":
             await self.cancel_draft(draft_id)
         elif action == "done":
@@ -261,7 +263,7 @@ class Assistant:
                  if i == draft_id or (payload.get("batch") and p.get("batch") == payload["batch"])]
         if payload["stage"] == "confirm" and (low in YES or AS_TEXT.fullmatch(low)):
             for i in group:
-                await self.confirm_draft(i, delivery=None if low in YES else "text")
+                await self.confirm_draft(i)
             return True
         if low in NO:
             for i in group:
@@ -381,6 +383,11 @@ class Assistant:
             await self.notify(reply)
             if self._wants_voice(intent):
                 await self.speak_to_owner(reply)
+            return
+        # Ro'yxat yoki hisobotni ovozda so'ragan bo'lsa, hozir chiqqan javobni o'qib beramiz.
+        # Fayl xulosasi o'zi o'qiladi (_summarize_collected), chunki chat tanlash keyinroq bo'lishi mumkin.
+        if self._wants_voice(intent) and action in VOICE_READABLE:
+            await self.read_last_aloud()
 
     async def add_personal_task(self, intent: dict) -> None:
         if rec.is_valid(intent.get("repeat")):
@@ -482,7 +489,6 @@ class Assistant:
         if due_time and not due_date:
             due_date = datetime.now(self.s.tz).strftime("%Y-%m-%d")
         due_label = " ".join(x for x in (due_date, due_time) if x)
-        delivery = intent.get("delivery") or self.s.delivery_mode
         is_task = intent["action"] != "send_message"
         repeat, clock = None, ""
         if rec.is_valid(intent.get("repeat")):
@@ -521,7 +527,6 @@ class Assistant:
             "due_time": due_time,
             "message": final,
             "language": composed["language"],
-            "delivery": delivery,
             "replaces_task_id": intent.get("replaces_task_id") or 0,
             "qc_issues": qc.get("issues") or [],
         }
@@ -550,19 +555,16 @@ class Assistant:
                    "Hozir yuborish: ha. To'xtatish: yo'q.")
         else:
             ask = "Yuboraymi? (ha / yo'q)"
-        mode = {"voice": "ovozli xabar", "text": "matn", "both": "matn + ovoz"}[delivery]
         text = (
             f"📤 Yuborishga tayyor\n\n👤 Kimga: {recipient.label()}\n"
             + (f"📅 Muddat: {due_label if repeat else self._due_text(due_date, due_time)}\n"
                if is_task and (due_label or not repeat) else "")
-            + f"🔊 Turi: {mode}\n\n"
+            + "\n"
             f"💬 Xabar:\n{final}{issues}\n\n{ask}"
         )
         buttons = None
         if self.bot:
             buttons = [[Button.inline("✅ Yuborish", f"send:{draft_id}"), Button.inline("❌ Bekor", f"cancel:{draft_id}")]]
-            if delivery != "text":
-                buttons.insert(1, [Button.inline("📝 Matn qilib yuborish", f"text:{draft_id}")])
         await self.notify(text, buttons=buttons)
 
     async def cancel_draft(self, draft_id: int) -> None:
@@ -574,7 +576,7 @@ class Assistant:
         name = (found[0].get("recipient") or {}).get("name")
         await self.notify(f"✖️ Bekor qilindi: {name} uchun xabar." if name else "✖️ Bekor qilindi.")
 
-    async def confirm_draft(self, draft_id: int, delivery: str | None = None) -> None:
+    async def confirm_draft(self, draft_id: int) -> None:
         found = self.store.get_draft(draft_id)
         if not found or found[1] not in ACTIVE:
             await self.notify("Bu qoralama allaqachon yuborilgan yoki bekor qilingan.")
@@ -583,7 +585,6 @@ class Assistant:
         if payload["stage"] != "confirm":
             return
         recipient = Candidate(**payload["recipient"])
-        payload["delivery"] = delivery or payload.get("delivery")
         if payload.get("repeat"):
             await self._start_recurring(draft_id, payload)
             return
@@ -596,7 +597,7 @@ class Assistant:
                               buttons=self._cancel_button(draft_id))
             return
         self.store.set_draft_status(draft_id, "sent")
-        delivered_as = await self.deliver(recipient.peer_id, payload["message"], payload["language"], payload["delivery"])
+        delivered_as = await self.deliver(recipient.peer_id, payload["message"])
         if payload.get("kind") == "message":
             self._close_replaced(payload.get("replaces_task_id"))
             await self.notify(f"✅ Yuborildi ({delivered_as})\n\n👤 {recipient.label()}\n💬 {payload['message']}")
@@ -663,26 +664,10 @@ class Assistant:
                 log.exception("Avtomatik yuborilmadi: qoralama %s", draft_id)
                 await self.notify(f"⚠️ {name} uchun xabar yuborilmadi. Chatni tekshirib, buyruqni qayta bering.")
 
-    async def deliver(self, peer_id: int, text: str, language: str | None, mode: str | None = None) -> str:
-        mode = mode or self.s.delivery_mode
-        if mode in {"voice", "both"}:
-            if not self.voice.tts_enabled:
-                await self.notify("⚠️ ELEVENLABS_VOICE_ID yo'q — matn ko'rinishida yuborildi.")
-                mode = "text"
-            else:
-                try:
-                    audio = await self.voice.text_to_speech(text, language)
-                    f = io.BytesIO(audio)
-                    f.name = "voice.ogg"
-                    sent = await self.user.send_file(peer_id, f, voice_note=True)
-                    if sent is not None:  # keyingi safar kontekstda ovoz mazmuni ham bo'lsin
-                        self.store.save_voice_text(peer_id, sent.id, text)
-                except VoiceError as e:
-                    await self.notify(f"⚠️ Ovoz yaratilmadi ({e}) — matn ko'rinishida yuborildi.")
-                    mode = "text"
-        if mode in {"text", "both"}:
-            await self.user.send_message(peer_id, text)
-        return {"voice": "ovozli", "text": "matn", "both": "matn + ovoz"}[mode]
+    async def deliver(self, peer_id: int, text: str) -> str:
+        """Chat va guruhlarga xabar faqat matn ko'rinishida ketadi."""
+        await self.user.send_message(peer_id, text)
+        return "matn"
 
     # ------------------------------------------------------------------ reminders
     def _today(self) -> date:
@@ -920,11 +905,10 @@ class Assistant:
         await self.notify(fmt.task_list("Ertangi vazifalar", self.store.tasks_on(fmt.tomorrow(now.date())), now))
 
     # ------------------------------------------------------------------ voice replies to the owner
-    def _wants_voice(self, intent: dict) -> bool:
-        policy = self.s.owner_voice_reply
-        return bool(intent.get("voice_reply")) or policy == "always" or (
-            policy == "voice_in" and bool(intent.get("_from_voice"))
-        )
+    @staticmethod
+    def _wants_voice(intent: dict) -> bool:
+        """Ovozli javob faqat egasi o'zi "ovozli xabarda jo'nat" deb so'raganda."""
+        return bool(intent.get("voice_reply"))
 
     async def read_last_aloud(self) -> None:
         """Yordamchining oxirgi mazmunli javobini ovozli xabar qilib yuboradi."""
@@ -1150,6 +1134,8 @@ class Assistant:
                 chat_name=chat_name, summaries="\n\n".join(summaries), language_hint=lang, focus=focus
             )
             await self.notify(f"🧾 Umumiy xulosa:\n{overview}")
+        if self._wants_voice(intent) and summaries:
+            await self.speak_to_owner(overview if len(summaries) > 1 else summaries[0])
 
     # ------------------------------------------------------------------ workers
     async def _on_worker_command(self, event: events.NewMessage.Event) -> None:

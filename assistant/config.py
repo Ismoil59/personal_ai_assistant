@@ -50,7 +50,6 @@ class Settings:
     digest_time: time
     remind_before_minutes: int
     send_policy: str  # confirm | auto
-    delivery_mode: str  # voice | text | both
     remind_assignees: bool
     worker_tasks_command: bool
     default_language: str
@@ -73,7 +72,6 @@ class Settings:
     profile_update_every: int = 20
     max_files_per_summary: int = 5
     # Yordamchi sizga qachon ovozli javob bersin: ask | voice_in | always
-    owner_voice_reply: str = "ask"
     # Ovozni matnga o'girish: gemini | elevenlabs
     stt_provider: str = "elevenlabs"
     gemini_api_key: str | None = None
@@ -97,11 +95,8 @@ def load_settings(env_file: str | None = None) -> Settings:
     data_dir = Path(os.getenv("DATA_DIR") or "./data")
     data_dir.mkdir(parents=True, exist_ok=True)
     send_policy = (os.getenv("SEND_POLICY") or "confirm").strip().lower()
-    delivery = (os.getenv("DELIVERY_MODE") or "voice").strip().lower()
     if send_policy not in {"confirm", "auto"}:
         raise SystemExit("SEND_POLICY faqat 'confirm' yoki 'auto' bo'lishi mumkin")
-    if delivery not in {"voice", "text", "both"}:
-        raise SystemExit("DELIVERY_MODE faqat 'voice', 'text' yoki 'both' bo'lishi mumkin")
     icloud = [(os.getenv(k) or "").strip() for k in ("ICLOUD_EMAIL", "ICLOUD_APP_PASSWORD")]
     if icloud[0].lower() == "off":
         icloud = ["", ""]
@@ -130,7 +125,6 @@ def load_settings(env_file: str | None = None) -> Settings:
         digest_time=_time("DAILY_DIGEST_TIME", "21:00"),
         remind_before_minutes=int(os.getenv("REMIND_BEFORE_MINUTES") or 10),
         send_policy=send_policy,
-        delivery_mode=delivery,
         remind_assignees=_bool("REMIND_ASSIGNEES", True),
         worker_tasks_command=_bool("WORKER_TASKS_COMMAND", True),
         default_language=(os.getenv("DEFAULT_LANGUAGE") or "uz").strip(),
@@ -151,7 +145,6 @@ def load_settings(env_file: str | None = None) -> Settings:
         backfill_voice_limit=int(os.getenv("BACKFILL_VOICE_LIMIT") or 30),
         profile_update_every=int(os.getenv("PROFILE_UPDATE_EVERY") or 20),
         max_files_per_summary=int(os.getenv("MAX_FILES_PER_SUMMARY") or 5),
-        owner_voice_reply=(os.getenv("OWNER_VOICE_REPLY") or "ask").strip().lower(),
         stt_provider=stt_provider,
         gemini_api_key=gemini_key,
         gemini_stt_model=(os.getenv("GEMINI_STT_MODEL") or "gemini-flash-lite-latest").strip(),

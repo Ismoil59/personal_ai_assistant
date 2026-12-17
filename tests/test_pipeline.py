@@ -68,7 +68,7 @@ def make(tmp_path: Path, policy="confirm") -> Assistant:
         claude_model="claude-opus-5-5", claude_effort="medium", elevenlabs_api_key="x",
         elevenlabs_voice_id=None, elevenlabs_tts_model="eleven_v3", elevenlabs_stt_model="scribe_v1",
         tz=ZoneInfo("Asia/Tashkent"), morning_time=time(8), digest_time=time(21),
-        remind_before_minutes=10, send_policy=policy, delivery_mode="text", remind_assignees=True,
+        remind_before_minutes=10, send_policy=policy, remind_assignees=True,
         worker_tasks_command=True, default_language="uz", data_dir=tmp_path,
     )
     a = Assistant.__new__(Assistant)
@@ -194,26 +194,17 @@ class RealishVoice:
         return b"ogg"
 
 
-def test_delivery_as_text_on_request(tmp_path):
-    from dataclasses import replace
-
+def test_messages_to_chats_are_always_text(tmp_path):
     async def run():
-        # (buyruqdagi delivery, qoralamaga javob, ishchiga ovoz ketadimi)
-        cases = [("", "ha", True), ("text", "ha", False), ("", "Matn qilib yubor.", False),
-                 ("", "ha, matn ko'rinishida jo'nat", False), ("", "Matn ko‘rinishida jo‘natilsin", False)]
-        for i, (delivery, reply, voiced) in enumerate(cases):
+        # "ovozli yubor" desa ham, "matn qilib yubor" desa ham ishchiga faqat matn ketadi
+        for i, reply in enumerate(["ha", "Matn qilib yubor.", "ha, matn ko'rinishida jo'nat"]):
             (tmp_path / str(i)).mkdir()
             a = make(tmp_path / str(i))
-            a.s, a.voice = replace(a.s, delivery_mode="voice"), RealishVoice()
-            parse = a.claude.parse_command
-
-            async def with_delivery(*args, _p=parse, _d=delivery, **kw):
-                return FakeClaude.patch(await _p(*args, **kw), delivery=_d)
-            a.claude.parse_command = with_delivery
+            a.voice = RealishVoice()
             await a.handle_command("...")
             assert await a._handle_quick_reply(reply), reply
-            assert (_to_worker(a) == ["<voice>"]) is voiced, (delivery, reply)
-            assert len(_to_worker(a)) == 1
+            sent = _to_worker(a)
+            assert len(sent) == 1 and sent != ["<voice>"], (reply, sent)
         # Yangi buyruq qoralamaga javob deb olinmasin
         await a.handle_command("...")
         assert not await a._handle_quick_reply("Sanjarga matn tayyorlashni ayt")
