@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -14,6 +14,17 @@ def _bool(name: str, default: bool) -> bool:
     if raw is None or raw.strip() == "":
         return default
     return raw.strip().lower() in {"1", "true", "yes", "ha", "on"}
+
+
+def _oauth_token() -> str | None:
+    token = (os.getenv("CLAUDE_CODE_OAUTH_TOKEN") or "").strip()
+    if not token:
+        return None  # kompyuterdagi `claude` login ishlatiladi
+    if token.startswith("sk-ant-api"):
+        raise SystemExit("CLAUDE_CODE_OAUTH_TOKEN ga API kalit qo'yilgan. `claude setup-token` chiqargan tokenni qo'ying.")
+    if not token.startswith("sk-ant-oat") or any(c.isspace() for c in token):
+        raise SystemExit("CLAUDE_CODE_OAUTH_TOKEN noto'g'ri: u sk-ant-oat bilan boshlanib, bitta qatorda bo'lishi kerak.")
+    return token
 
 
 def _choice(name: str, default: str, allowed: set[str]) -> str:
@@ -65,7 +76,7 @@ class Settings:
     phone: str
     bot_token: str | None
 
-    anthropic_api_key: str
+    anthropic_api_key: str | None
     claude_model: str
     claude_effort: str
 
@@ -100,6 +111,11 @@ class Settings:
     backfill_voice_limit: int = 30
     profile_update_every: int = 20
     max_files_per_summary: int = 5
+    # Claude: api = ANTHROPIC_API_KEY; cli = Claude Code CLI va obuna (claude setup-token)
+    claude_backend: str = "api"
+    claude_bin: str | None = None
+    claude_oauth_token: str | None = field(default=None, repr=False)
+    claude_timeout: int = 180
     # Avto-javob: sizga shaxsiyda yozganlarga sizning nomingizdan javob
     auto_reply: str = "off"  # off | preview | auto
     auto_reply_wait_seconds: int = 60
@@ -149,12 +165,17 @@ def load_settings(env_file: str | None = None) -> Settings:
         raise SystemExit("STT_PROVIDER faqat 'gemini' yoki 'elevenlabs' bo'lishi mumkin")
     if stt_provider == "gemini" and not gemini_key:
         raise SystemExit("STT_PROVIDER=gemini uchun .env da GEMINI_API_KEY kerak")
+    claude_backend = _choice("CLAUDE_BACKEND", "api", {"api", "cli"})
     return Settings(
         api_id=int(_required("TELEGRAM_API_ID")),
         api_hash=_required("TELEGRAM_API_HASH"),
         phone=_required("TELEGRAM_PHONE"),
         bot_token=(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip() or None,
-        anthropic_api_key=_required("ANTHROPIC_API_KEY"),
+        anthropic_api_key=None if claude_backend == "cli" else _required("ANTHROPIC_API_KEY"),
+        claude_backend=claude_backend,
+        claude_bin=(os.getenv("CLAUDE_BIN") or "").strip() or None,
+        claude_oauth_token=_oauth_token(),
+        claude_timeout=max(10, int(os.getenv("CLAUDE_TIMEOUT_SECONDS") or 180)),
         claude_model=(os.getenv("CLAUDE_MODEL") or "claude-opus-5-5").strip(),
         claude_effort=(os.getenv("CLAUDE_EFFORT") or "medium").strip(),
         elevenlabs_api_key=_required("ELEVENLABS_API_KEY"),

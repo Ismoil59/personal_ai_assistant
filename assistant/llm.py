@@ -9,6 +9,7 @@ from typing import Any
 import anthropic
 
 from . import prompts
+from .claude_cli import ClaudeCLI, CLIError, CLILimitError
 
 log = logging.getLogger(__name__)
 
@@ -310,6 +311,15 @@ AUTO_REPLY_SCHEMA: dict[str, Any] = {
 }
 
 
+def _strip_fences(text: str) -> str:
+    """CLI JSON ni ```json ... ``` ichida qaytarsa, ichini oladi."""
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else ""
+        text = text.rsplit("```", 1)[0]
+    return text.strip()
+
+
 def _dialog_text(dialog: list[tuple[str, str]] | None) -> str:
     return "\n".join(
         f"{'Egasi' if role == 'owner' else 'Yordamchi'}: {' '.join(text.split())[:600]}" for role, text in dialog or []
@@ -325,10 +335,23 @@ class ClaudeLimitError(ClaudeError):
 
 
 class Claude:
-    def __init__(self, api_key: str, model: str, effort: str = "medium"):
-        self.client = anthropic.AsyncAnthropic(api_key=api_key)
+    def __init__(self, api_key: str | None, model: str, effort: str = "medium", cli: ClaudeCLI | None = None):
+        # cli berilsa, hamma so'rovlar Claude Code CLI (obuna) orqali ketadi, API kalit ishlatilmaydi
+        self.cli = cli
+        self.client = anthropic.AsyncAnthropic(api_key=api_key) if api_key and not cli else None
         self.model = model
         self.effort = effort
+
+    async def _call_cli(self, system: str, user: Content, schema: dict[str, Any] | None) -> str:
+        try:
+            result = await self.cli.call(system, user, schema)
+        except CLILimitError as e:
+            raise ClaudeLimitError(str(e)) from e
+        except CLIError as e:
+            raise ClaudeError(str(e)) from e
+        if isinstance(result, (dict, list)):
+            return json.dumps(result, ensure_ascii=False)
+        return _strip_fences(result) if schema is not None else result
 
     async def _call(
         self,
@@ -337,6 +360,8 @@ class Claude:
         schema: dict[str, Any] | None = None,
         max_tokens: int = 4000,
     ) -> str:
+        if self.cli is not None:
+            return await self._call_cli(system, user, schema)
         output_config: dict[str, Any] = {"effort": self.effort}
         if schema is not None:
             output_config["format"] = {"type": "json_schema", "schema": schema}
