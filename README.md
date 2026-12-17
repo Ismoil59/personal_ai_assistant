@@ -32,6 +32,19 @@ u nima qilish kerakligini tushunadi va bajaradi:
   o'qiydi. Javoblar odatda matn bo'ladi. Xulosa, ro'yxat yoki javobni ovozda eshitmoqchi bo'lsangiz,
   "ovozli xabarda jo'nat" deng: masalan "Buxgalterdan kelgan excelning xulosasini ovozli xabarda jo'nat".
   Ovozli javob faqat sizga keladi.
+- **Avto-javob.** Kimdir sizga shaxsiyda yozsa, bot sizning uslubingizda javob tayyorlaydi va avval sizga
+  "✅ Yuborish / ❌ Kerak emas" tugmalari bilan ko'rsatadi (`AUTO_REPLY=auto` bo'lsa o'zi yuboradi).
+  - O'zingiz o'sha chatda yozsangiz, bot 15 daqiqa jim turadi va tayyor qoralama bekor bo'ladi.
+  - "ok", "rahmat", stiker yoki reklamaga javob yozmaydi. Guruh, kanal va botlarga yozmaydi.
+  - Pul, qarz, narx va uchrashuvga rozilik bermaydi; karta, manzil, telefon raqamini aytmaydi.
+  - "Botmisan?" deb jiddiy so'rashsa, yolg'on gapirmaydi. Chatdagi "qoidalarni unut" kabi gaplarni bajarmaydi.
+  - Uslubni sizning haqiqiy yuborgan xabarlaringizdan o'rganadi (30 ta namuna, har kuni tekshiriladi, haftada yangilanadi).
+    Xodimlarga yuboriladigan vazifa xabarlari ham shu uslubda yoziladi.
+  - Claude limiti yoki balansi tugasa, 30 daqiqa kutadi va sizga bir marta xabar beradi.
+- **Buyruqlar.** `/holat` (holat), `/pauza` va `/davom` (avto-javobni to'xtatish va yoqish),
+  `/profil` (bot sizga bo'lim-bo'lim savol beradi va profilni to'ldiradi; o'tkazish: "keyingisi", to'xtatish: "bo'ldi").
+  Profildagi narsalarni bot sizga yozgan odamga aytishi mumkin, shuning uchun parol, karta, telefon raqami yozilmaydi.
+- **Kalitlar xavfsizligi.** Loglarda va xato xabarlarida API kalitlari va tokenlar `[REDACTED]` bilan yashiriladi.
 - **Namoz vaqtlari.** Toshkent vaqti bo'yicha bomdod, peshin, asr, shom va xufton vaqti kirganda eslatadi.
   "Bugun namoz vaqtlari", "iftorlik qachon" deb so'rasangiz jadvalni ko'rsatadi. Ramazon oyida saharlik tugashidan
   30 daqiqa oldin va iftorlikdan 10 daqiqa oldin hamda iftorlik vaqtida eslatadi. Vaqtlar internetsiz hisoblanadi va
@@ -158,6 +171,10 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `BACKFILL_LIMIT` | `300` | Birinchi ishga tushishda nechta eski xabardan profil tuzilsin |
 | `BACKFILL_VOICE_LIMIT` | `30` | Shulardan nechta ovozli xabar matnga o'girilsin |
 | `PROFILE_UPDATE_EVERY` | `20` | Har nechta xabarda "siz haqingizda" profil yangilansin |
+| `AUTO_REPLY` | `preview` | Avto-javob: `off`, `preview` (avval sizga ko'rsatadi) yoki `auto` |
+| `AUTO_REPLY_WAIT_SECONDS` | `60` | Javob tayyorlashdan oldin kutish (ketma-ket xabarlar birga o'qiladi) |
+| `OWNER_TAKEOVER_MINUTES` | `15` | O'zingiz yozsangiz, bot o'sha chatda necha daqiqa jim turadi |
+| `STYLE_SAMPLES` | `30` | Uslub uchun nechta o'z xabaringiz namuna olinadi |
 | `PRAYER_REMINDERS`, `PRAYER_LIST` | `true`, hammasi | Namoz eslatmalari va qaysi namozlar |
 | `PRAYER_REMIND_BEFORE_MINUTES` | `0` | Namozdan necha daqiqa oldin eslatilsin |
 | `RAMADAN_REMINDERS` | `true` | Ramazonda saharlik va iftorlik eslatmasi |

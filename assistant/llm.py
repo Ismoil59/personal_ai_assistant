@@ -298,6 +298,18 @@ ANSWER_SYSTEM = """Siz egasining shaxsiy yordamchisisiz. Savollarga qisqa, aniq 
 Egasi qaysi tilda yozsa, o'sha tilda javob bering."""
 
 
+AUTO_REPLY_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "skip": {"type": "boolean", "description": "Javob kerak emas (suhbat tugagan, 'ok', stiker, reklama)."},
+        "reply": {"type": "string", "description": "Yuboriladigan xabar matni. skip=true bo'lsa bo'sh."},
+        "note": {"type": "string", "description": "Egasi uchun 1 qator izoh: nega shunday javob yoki nega skip."},
+    },
+    "required": ["skip", "reply", "note"],
+    "additionalProperties": False,
+}
+
+
 def _dialog_text(dialog: list[tuple[str, str]] | None) -> str:
     return "\n".join(
         f"{'Egasi' if role == 'owner' else 'Yordamchi'}: {' '.join(text.split())[:600]}" for role, text in dialog or []
@@ -306,6 +318,10 @@ def _dialog_text(dialog: list[tuple[str, str]] | None) -> str:
 
 class ClaudeError(RuntimeError):
     pass
+
+
+class ClaudeLimitError(ClaudeError):
+    """Claude API limiti yoki balansi tugadi: birozdan keyin qayta urinish kerak."""
 
 
 class Claude:
@@ -341,9 +357,12 @@ class Claude:
                 "Claude API kaliti noto'g'ri yoki muddati o'tgan. .env dagi ANTHROPIC_API_KEY ni tekshiring."
             ) from e
         except anthropic.RateLimitError as e:
-            raise ClaudeError("Claude API limiti tugadi, birozdan keyin urinib ko'ring.") from e
+            raise ClaudeLimitError("Claude API limiti tugadi, birozdan keyin urinib ko'ring.") from e
         except anthropic.BadRequestError as e:
-            raise ClaudeError(f"Claude so'rovni qabul qilmadi: {getattr(e, 'message', e)}") from e
+            message = str(getattr(e, "message", e))
+            if "credit balance" in message.lower():
+                raise ClaudeLimitError("Claude API balansi tugadi. console.anthropic.com da to'ldiring.") from e
+            raise ClaudeError(f"Claude so'rovni qabul qilmadi: {message}") from e
         except anthropic.APIStatusError as e:
             raise ClaudeError(f"Claude API xatosi: {e.status_code}") from e
         except anthropic.APIConnectionError as e:
@@ -397,10 +416,14 @@ class Claude:
         now: datetime,
         is_task: bool = True,
         repeat_text: str = "",
+        style_samples: str = "",
     ) -> dict:
         user = (
             f"Joriy vaqt: {now.strftime('%Y-%m-%d %H:%M')}\n"
             f"Egasining ismi: {owner_name}\n"
+            + (f"Egasining o'zi yozgan xabarlar namunasi (uslubni shulardan oling, mazmunini emas):\n"
+               f"<namunalar>\n{style_samples}\n</namunalar>\n" if style_samples else "")
+            + 
             f"Qabul qiluvchi: {recipient_name}\n"
             + (f"Vazifa: {task}\n" if is_task else
                f"Bu vazifa EMAS, oddiy xabar yoki savol. Ma'nosini o'zgartirmay, qisqa yetkazing: {task}\n")
@@ -468,3 +491,23 @@ class Claude:
             f"<fayllar_xulosalari>\n{summaries}\n</fayllar_xulosalari>"
         )
         return await self._call(prompts.FILES_OVERVIEW_SYSTEM, user, None, 3000)
+
+    # ------------------------------------------------------------------ avto-javob va profil intervyusi
+    async def auto_reply(self, *, profile: str, style_samples: str, chat_name: str, conversation: str,
+                         language_hint: str, now: datetime) -> dict:
+        system = prompts.AUTO_REPLY_SYSTEM.format(
+            profile=profile or "(bo'sh)", samples=style_samples or "(yo'q)", now=now.strftime("%Y-%m-%d %H:%M, %A"),
+        )
+        user = (
+            f"Suhbatdosh: {prompts.fence(chat_name)}\n"
+            + (f"Uning oxirgi xabari tili: {language_hint}\n" if language_hint else "")
+            + f"<conversation>\n{prompts.fence(conversation)}\n</conversation>"
+        )
+        return await self._json(system, user, AUTO_REPLY_SCHEMA, 1500)
+
+    async def merge_interview(self, *, profile: str, topic: str, answer: str) -> str:
+        user = (
+            f"<joriy_profil>\n{profile or '(hali bo`sh)'}\n</joriy_profil>\n\n"
+            f"Bo'lim: {topic}\n<egasining_javobi>\n{answer}\n</egasining_javobi>"
+        )
+        return await self._call(prompts.INTERVIEW_MERGE_SYSTEM, user, None, 3000)

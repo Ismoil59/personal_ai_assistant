@@ -457,6 +457,16 @@ class Store(MemoryMixin):
         ).fetchone()
         return row["text"] if row else None
 
+    def sent_message_texts(self, limit: int = 500) -> set[str]:
+        """Bot egasi nomidan yuborgan xabarlar matni (uslub namunalariga kirmasin)."""
+        rows = self.conn.execute(
+            "SELECT payload FROM drafts WHERE status='sent' ORDER BY id DESC LIMIT ?", (limit,)
+        ).fetchall()
+        texts = {(json.loads(r["payload"]).get("message") or "").strip() for r in rows}
+        texts |= {r["message_text"].strip() for r in self.conn.execute(
+            "SELECT message_text FROM tasks WHERE message_text IS NOT NULL ORDER BY id DESC LIMIT ?", (limit,))}
+        return {t for t in texts if t}
+
     def save_voice_text(self, peer_id: int, message_id: int, text: str) -> None:
         self.conn.execute("INSERT OR REPLACE INTO voice_texts VALUES (?,?,?)", (peer_id, message_id, text))
         self.conn.commit()
