@@ -23,6 +23,7 @@ from .directory import Candidate, Directory
 from .gemini import GeminiSTT
 from .icloud import CalDav, CalendarAuthError, CalendarError, CalendarSync
 from .autoreply import AutoReplyMixin
+from .claude_cli import ClaudeCLI
 from .redaction import redact
 from .llm import Claude, ClaudeError
 from .tracker import ReplyTracker
@@ -63,7 +64,12 @@ class Assistant(AutoReplyMixin):
             else None
         )
         self.store = Store(settings.db_path)
-        self.claude = Claude(settings.anthropic_api_key, settings.claude_model, settings.claude_effort)
+        cli = None
+        if settings.claude_backend == "cli":
+            cli = ClaudeCLI(settings.claude_bin, workdir=settings.data_dir / "claude-run", model=settings.claude_model,
+                            effort=settings.claude_effort, timeout=settings.claude_timeout,
+                            oauth_token=settings.claude_oauth_token)
+        self.claude = Claude(settings.anthropic_api_key, settings.claude_model, settings.claude_effort, cli=cli)
         self.voice = ElevenLabs(
             settings.elevenlabs_api_key,
             settings.elevenlabs_voice_id,

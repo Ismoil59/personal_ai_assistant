@@ -25,6 +25,7 @@ def register_settings(settings) -> None:
     register(
         settings.anthropic_api_key, settings.bot_token, settings.elevenlabs_api_key, settings.api_hash,
         getattr(settings, "gemini_api_key", None), getattr(settings, "icloud_password", None),
+        getattr(settings, "claude_oauth_token", None),
     )
 
 

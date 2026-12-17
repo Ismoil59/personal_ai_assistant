@@ -78,8 +78,16 @@ qilsangiz, sifat nazoratidan o'tgan xabarlar darhol yuboriladi.
 1. **Telegram API**: [my.telegram.org](https://my.telegram.org) → API development tools → `api_id`, `api_hash`.
 2. **Telefon raqam** (birinchi ishga tushirishda Telegram'dan kod keladi).
 3. **Boshqaruv boti tokeni** (ixtiyoriy): @BotFather → `/newbot`. Ishga tushirgandan keyin botga `/start` yozing.
-4. **Claude API kaliti** (`ANTHROPIC_API_KEY`): Anthropic API'ga kirish beradigan kalit
-   (masalan [console.anthropic.com](https://console.anthropic.com) → API Keys).
+4. **Claude**: ikki yo'ldan biri.
+   - **API** (`CLAUDE_BACKEND=api`): `ANTHROPIC_API_KEY`, har so'rov pullik
+     ([console.anthropic.com](https://console.anthropic.com) → API Keys).
+   - **Obuna, CLI orqali** (`CLAUDE_BACKEND=cli`): API kalit kerak emas, Claude obunangiz ishlatiladi.
+     1. Claude Code'ni o'rnating (PowerShell): `irm https://claude.ai/install.ps1 | iex`
+     2. Terminalda `claude setup-token` ni ishga tushiring, brauzerda tasdiqlang. Chiqqan `sk-ant-oat...` tokenni
+        `.env` dagi `CLAUDE_CODE_OAUTH_TOKEN=` qatoriga bitta qatorda qo'ying (token 1 yil amal qiladi).
+     3. `.env` da `CLAUDE_BACKEND=cli` qiling. Tekshirish: `.venv\Scripts\python -m assistant.check_claude`
+     Har javob alohida `claude` jarayoni, shuning uchun API'dan bir necha soniya sekinroq. Obunaning soatlik
+     limiti tugasa, bot 30 daqiqa kutadi va sizga bir marta aytadi.
 5. **ElevenLabs API kaliti** va **ovoz ID si** (`ELEVENLABS_VOICE_ID`): elevenlabs.io → Voices.
    Faqat sizga ovozli javob uchun kerak ("ovozli xabarda jo'nat" desangiz). Ishchilarga ovoz yuborilmaydi.
    O'zbek tili uchun `eleven_v3` modeli tavsiya etiladi.
@@ -164,6 +172,9 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `REMIND_ASSIGNEES` | `true` | Ishchilarning o'ziga ham eslatma yuborish |
 | `WORKER_TASKS_COMMAND` | `true` | Ishchi `/vazifalar` yozsa javob berish |
 | `DEFAULT_LANGUAGE` | `uz` | Chat tarixi bo'lmasa ishlatiladigan til |
+| `CLAUDE_BACKEND` | `api` | `api` (ANTHROPIC_API_KEY) yoki `cli` (Claude Code CLI va obuna) |
+| `CLAUDE_CODE_OAUTH_TOKEN` | bo'sh | `cli` uchun `claude setup-token` tokeni; bo'sh bo'lsa kompyuterdagi `claude` login |
+| `CLAUDE_BIN`, `CLAUDE_TIMEOUT_SECONDS` | avtomatik, `180` | `claude` dasturi yo'li va bitta javobni kutish vaqti |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | Claude modeli |
 | `TIMEZONE` | `Asia/Tashkent` | Vaqt zonasi |
 | `STT_PROVIDER` | `gemini` | Ovozni matnga o'girish: `gemini` yoki `elevenlabs` |
