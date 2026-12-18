@@ -23,6 +23,7 @@ _TITLE = re.compile(r'<div class="text bold">\s*(.*?)\s*</div>', re.S)
 _LINK = re.compile(r"https?://|t\.me/|www\.|@\w{4,}", re.I)
 _SECRET = re.compile(r"\d[\d \-]{7,}\d|token|password|parol|kod\b|code\b", re.I)
 _WORD = re.compile(r"[^\W\d_][\w'ʻ’‘`]*", re.U)
+_CODE = re.compile(r"[{};=<>#\[\]]|\b(print|printf|def|int|return|import|the|for|thread)\b|\(\)", re.I)
 _EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF]")
 
 
@@ -65,8 +66,13 @@ def guess_owner(chats: list[tuple[str, list[tuple[str, str]]]]) -> str:
     return seen.most_common(1)[0][0] if seen else ""
 
 
+def is_chat(text: str) -> bool:
+    """Odam yozgan oddiy gap: kod, havola yoki nusxa ko'chirilgan uzun matn emas."""
+    return not _LINK.search(text) and not _CODE.search(text) and len(text) <= 400
+
+
 def good_sample(text: str) -> bool:
-    return (2 <= len(text) <= 160 and not text.startswith("/") and not _LINK.search(text)
+    return (2 <= len(text) <= 160 and not _CODE.search(text) and not text.startswith("/") and not _LINK.search(text)
             and not _SECRET.search(text) and sum(c.isdigit() for c in text) < 5 and text.count("\n") <= 2)
 
 
@@ -83,13 +89,16 @@ def style_guide(texts: list[str]) -> str:
     emoji = collections.Counter(e for t in texts for e in _EMOJI.findall(t))
     with_emoji = sum(bool(_EMOJI.search(t)) for t in texts) / len(texts)
     words = collections.Counter(w.lower() for t in texts for w in _WORD.findall(t) if len(w) > 1)
-    apos = sum(bool(re.search(r"[oOgG]['ʻ’‘`]", t)) for t in texts)
-    plain = sum(bool(re.search(r"\b(ozi|boldi|boladi|yoq|kop|togri|soz|bolsa|qoyib)\b", t.lower())) for t in texts)
+    apos = len(re.findall(r"\b\w*[oOgG]['ʻ’‘`]\w*", " ".join(texts)))
+    plain = len(re.findall(r"\b(ozi|ozim|boldi|boladi|bomidi|yoq|kop|togri|soz|bosa|bolsa|qoyib|korishamiz|ozbek)\b",
+                           " ".join(texts).lower()))
     lines = [
         f"- Xabar uzunligi: odatda {median} belgi atrofida, juda qisqa. Uzun gapni bir necha qisqa xabarga bo'ladi.",
         f"- Katta harf bilan boshlaydi: {round(upper * 100)}% hollarda. Oxiriga nuqta deyarli qo'ymaydi ({round(period * 100)}%).",
         f"- Savol belgisini {'kam' if question < len(texts) * 0.05 else 'odatdagidek'} qo'yadi.",
-        f"- Tutuq belgisi: {'ko`pincha tashlab yozadi (ozi, boldi, yoq)' if plain > apos else 'odatda qo`yadi (o`zi, bo`ldi)'}.",
+        "- Tutuq belgisi: " + ("ko'pincha tashlab yozadi (ozi, boldi, yoq)" if plain > apos * 1.5 else
+                               "goh qo'yadi, goh tashlab yozadi (o'zi / ozi)" if plain > apos / 1.5 else
+                               "odatda qo'yadi (o'zi, bo'ldi)") + ".",
         f"- Kirill yozuvi: {round(cyr * 100)}% xabarda (asosan lotin).",
         f"- Smayl: {round(with_emoji * 100)}% xabarda; eng ko'p: {' '.join(e for e, _ in emoji.most_common(5)) or 'yo`q'}.",
         f"- Ko'p ishlatadigan so'zlari: {', '.join(w for w, _ in words.most_common(40))}.",
@@ -109,12 +118,15 @@ def build(folder: Path, owner: str | None, count: int = 80, seed: int = 7):
         per_chat[title] = uniq
     rng = random.Random(seed)
     samples: list[str] = []
-    quota = max(10, count // max(1, len(per_chat)))
-    for title, texts in per_chat.items():
+    # Har chatdan teng ulush; kam chiqqan chatning qolgan ulushi boshqalarga o'tadi
+    chats_left = [t for t in per_chat.values() if t]
+    for texts in chats_left:
         rng.shuffle(texts)
+    for i, texts in enumerate(sorted(chats_left, key=len)):
+        quota = (count - len(samples)) // (len(chats_left) - i)
         samples += texts[:quota]
     rng.shuffle(samples)
-    return owner, samples[:count], style_guide([t for t in all_texts if not _LINK.search(t)]), \
+    return owner, samples[:count], style_guide([t for t in all_texts if is_chat(t)]), \
         {t: len(m) for t, m in per_chat.items()}
 
 
