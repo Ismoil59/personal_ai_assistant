@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from telethon import Button, TelegramClient, events, utils
+from telethon.sessions import StringSession
 from telethon.tl.custom import Message
 
 from . import files as filesmod
@@ -57,7 +58,9 @@ def _norm(text: str) -> str:
 class Assistant(AutoReplyMixin):
     def __init__(self, settings: Settings):
         self.s = settings
-        self.user = TelegramClient(settings.session_path, settings.api_id, settings.api_hash)
+        # Serverda (Railway) seans fayli o'rniga TELEGRAM_SESSION matni ishlatiladi
+        session = StringSession(settings.telegram_session) if settings.telegram_session else settings.session_path
+        self.user = TelegramClient(session, settings.api_id, settings.api_hash)
         self.bot = (
             TelegramClient(settings.bot_session_path, settings.api_id, settings.api_hash)
             if settings.bot_token
@@ -109,7 +112,13 @@ class Assistant(AutoReplyMixin):
 
     # ------------------------------------------------------------------ lifecycle
     async def start(self) -> None:
-        await self.user.start(phone=self.s.phone)
+        if self.s.telegram_session:
+            await self.user.connect()
+            if not await self.user.is_user_authorized():
+                raise SystemExit("TELEGRAM_SESSION yaroqsiz yoki o'chirilgan. Kompyuterda "
+                                 "`python -m assistant.make_session` bilan yangisini chiqaring.")
+        else:
+            await self.user.start(phone=self.s.phone)
         me = await self.user.get_me()
         self.owner_id = me.id
         self.owner_name = utils.get_display_name(me)

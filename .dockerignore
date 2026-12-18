@@ -1,0 +1,13 @@
+.git
+.env
+*.env
+data/
+.venv/
+venv/
+local/
+Char_History/
+_eski_*/
+tests/
+**/__pycache__
+*.session
+*.session-journal

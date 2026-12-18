@@ -151,6 +151,27 @@ o'chsa, eslatmalar ham to'xtaydi.
 Docker'siz variant uchun `deploy/personal-assistant.service` (systemd) faylidan foydalaning:
 yo'llarni moslang, `/etc/systemd/system/` ga nusxalang va `sudo systemctl enable --now personal-assistant`.
 
+### 3-variant: Railway (24/7, bir nechta profil)
+
+Har bir profil Railway'da **alohida servis**: bitta GitHub repo, lekin har birining o'z o'zgaruvchilari va diski bor.
+
+1. **Seans matnini tayyorlang (kompyuterda).** Yordamchi shu papkada allaqachon kirgan bo'lsa, kod so'ralmaydi:
+   ```
+   .venv\Scripts\python -m assistant.make_session
+   ```
+   Natija `data/telegram_session.txt` da. Bu matn akkauntga to'liq kirish beradi, hech kimga bermang.
+2. **Claude tokeni.** Kompyuterda `claude setup-token` ni ishga tushiring, chiqqan `sk-ant-oat...` tokenni oling
+   (serverda brauzer orqali login ishlamaydi). Yoki `CLAUDE_BACKEND=api` va `ANTHROPIC_API_KEY`.
+3. **Railway:** loyihada New → GitHub Repo → shu repo. Servis sozlamalarida:
+   - **Volume** qo'shing, mount path: `/app/data` (baza va bot seansi saqlanadi).
+   - **Variables:** `.env` dagi qiymatlar, qo'shimcha ravishda `TELEGRAM_SESSION` (1-qadam) va
+     `CLAUDE_CODE_OAUTH_TOKEN` (2-qadam). `TELEGRAM_PHONE` va `DATA_DIR` kerak emas.
+4. **Muhim:** bitta Telegram seansi bir vaqtda ikki joyda ishlasa, Telegram uni o'chiradi.
+   Railway'da yoqishdan oldin kompyuterdagi shu profil yordamchisini to'xtating.
+5. Ikkinchi profil uchun 1–4 ni o'sha odamning API_ID, API_HASH, bot tokeni va seansi bilan yangi servisda takrorlang.
+
+Loglar: Railway → servis → Deployments → View logs. "Yordamchi ishga tushdi" xabari botga keladi.
+
 ### Claude'ning o'zida ishlatsa bo'ladimi?
 
 Yo'q. Claude suhbati 24/7 ishlaydigan dastur emas: u Telegram'dagi yangi xabarlarni kutib tura olmaydi
