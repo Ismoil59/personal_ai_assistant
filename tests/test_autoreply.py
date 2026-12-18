@@ -148,9 +148,27 @@ def test_duplicate_skip_and_auto_mode(tmp_path):
     assert asyncio.run(a.auto_reply(CHAT, 2)) == "skipped"
     assert asyncio.run(a.auto_reply(CHAT, 2)) == "duplicate"
     a.user.history.append(msg(3, "Javob ber"))
-    assert asyncio.run(a.auto_reply(CHAT, 3)) == "sent"
+    assert asyncio.run(a.auto_reply(CHAT, 3)) == "scheduled"
+    assert _to_chat(a) == [] and "1 daqiqadan keyin" in _owner_notes(a)[-1]
+    asyncio.run(a.autoreply_tick())
+    assert _to_chat(a) == []  # vaqti kelmagan
+    draft_id, payload = a.store.pending_drafts("autoreply")[0]
+    payload["auto_send_at"] = (datetime.now(UTC) - timedelta(seconds=5)).isoformat()
+    a.store.update_draft(draft_id, payload)
+    asyncio.run(a.autoreply_tick())
     assert _to_chat(a) == ["hozir bandman, keyin yozaman"]
-    assert "Avto-javob yuborildi" in _owner_notes(a)[-1]
+
+
+def test_auto_reply_can_be_cancelled(tmp_path):
+    a = _setup(tmp_path, "auto", None, {"skip": False, "reply": "xo'p", "note": ""})
+    assert asyncio.run(a.auto_reply(CHAT, 2)) == "scheduled"
+    assert asyncio.run(a._quick_auto_reply("javob yo'q"))
+    draft_id = a.store.pending_drafts("cancelled")[0][0]
+    payload, _ = a.store.get_draft(draft_id)
+    payload["auto_send_at"] = (datetime.now(UTC) - timedelta(seconds=5)).isoformat()
+    a.store.update_draft(draft_id, payload)
+    asyncio.run(a.autoreply_tick())
+    assert _to_chat(a) == []
 
 
 def test_limit_pause_and_resume(tmp_path):
@@ -221,3 +239,50 @@ def test_fence_and_redaction(caplog):
     with caplog.at_level(logging.INFO):
         logger.info("token=%s", "my-very-secret-value-123")
     assert "secret-value" not in caplog.text
+
+
+def test_human_typing_splits_lines_and_shows_typing(tmp_path, monkeypatch):
+    from assistant import autoreply
+    assert autoreply.split_human("Salom\nhozir qarayman") == ["Salom", "hozir qarayman"]
+    assert autoreply.split_human("1. a\n2. b\n3. c\n4. d\n5. e\n6. f\n7. g") == ["1. a\n2. b\n3. c\n4. d\n5. e\n6. f\n7. g"]
+
+    a = _setup(tmp_path)
+    a.s = replace(a.s, human_typing=True)
+    actions = []
+
+    class Action:
+        async def __aenter__(self):
+            actions.append("typing")
+
+        async def __aexit__(self, *exc):
+            return False
+    a.user.action = lambda chat, kind: Action()
+
+    async def no_sleep(_):
+        return None
+    monkeypatch.setattr(autoreply.asyncio, "sleep", no_sleep)
+    asyncio.run(a.send_as_owner(CHAT, "Salom\nhozir qarayman"))
+    assert _to_chat(a) == ["Salom", "hozir qarayman"] and actions == ["typing", "typing"]
+    # O'zi yuborgan bo'laklar "egasi yozdi" deb hisoblanmaydi
+    for m in a.user.history[-2:]:
+        asyncio.run(a._on_private_outgoing(SimpleNamespace(chat_id=CHAT, message=m)))
+    assert CHAT not in a._owner_wrote
+
+
+def test_import_chats_from_export(tmp_path):
+    from assistant import import_chats
+    folder = tmp_path / "Char_History" / "ChatExport_1"
+    folder.mkdir(parents=True)
+
+    def block(name, text):
+        return (f'<div class="message default clearfix"><div class="from_name">{name}</div>'
+                f'<div class="text">{text}</div></div>')
+    body = '<div class="text bold">Aziz</div>' + "".join([
+        block("Ismoil", "Mazgi 😂"), block("Aziz", "qalesan"), block("Ismoil", "Hop boldi"),
+        block("Ismoil", "1234 5678 9012 3456"), block("Ismoil", "https://t.me/x"), block("Ismoil", "Ertaga kelaman"),
+    ])
+    (folder / "messages.html").write_text(body, encoding="utf-8")
+    owner, samples, guide, stats = import_chats.build(tmp_path / "Char_History", None)
+    assert owner == "Ismoil" and stats == {"Aziz": 3}
+    assert set(samples) == {"Mazgi 😂", "Hop boldi", "Ertaga kelaman"}
+    assert "😂" in guide and "1234" not in "".join(samples)

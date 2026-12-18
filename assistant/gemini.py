@@ -13,6 +13,10 @@ API = "https://generativelanguage.googleapis.com/v1beta"
 TRANSCRIBE_PROMPT = (
     "Bu audio yozuvni so'zma-so'z matnga o'gir. Qaysi tilda gapirilgan bo'lsa, o'sha tilda va "
     "o'sha yozuvda yoz (o'zbekcha bo'lsa lotin yozuvida, ruscha bo'lsa kirillda). "
+    "Odatda gapiruvchi o'zbek tadbirkori: u yordamchisiga vazifa beradi, xodimlar ismini, vaqt va sanalarni aytadi. "
+    "O'zbekcha gap orasidagi ruscha so'zlarni (смета, отчёт, договор) o'zbekcha lotin yozuvida eshitilganidek yoz "
+    "(smeta, otchyot, dogovor). Shevadagi so'zlarni adabiy shaklga keltirma, lekin aniq eshitilmagan so'zni "
+    "o'ylab topma. Raqam, vaqt va sanalarni raqam bilan yoz (soat 15:30, 3-yanvar). "
     "Hech qanday izoh, sarlavha yoki tarjima qo'shma — faqat aytilgan matnni qaytar. "
     "Vaqt belgilarini yozma. Audioda nutq bo'lmasa yoki tushunarsiz bo'lsa, bo'sh javob qaytar."
 )
@@ -27,12 +31,24 @@ class GeminiSTT:
         self.http = httpx.AsyncClient(timeout=45, headers={"x-goog-api-key": api_key})
 
     async def transcribe_variants(self, audio: bytes, names: list[str] | None = None) -> list[str]:
-        """ElevenLabs bilan bir xil interfeys: Gemini bitta variant qaytaradi."""
-        text = await self.speech_to_text(audio, names=names)
-        return [text] if text else []
+        """Ikki modelda parallel o'qiydi: farq bo'lsa, Claude ikkalasini solishtirib to'g'risini tanlaydi."""
+        if len(self.models) < 2:
+            text = await self.speech_to_text(audio, names=names)
+            return [text] if text else []
+        results = await asyncio.gather(
+            *(self.speech_to_text(audio, names=names, models=[m]) for m in self.models), return_exceptions=True
+        )
+        texts = [r for r in results if isinstance(r, str) and r]
+        if not texts:
+            # Ikkalasi ham ishlamasa, odatdagi qayta urinish va zaxira bilan bir marta
+            text = await self.speech_to_text(audio, names=names)
+            return [text] if text else []
+        # Kuchliroq model (oxirgisi) birinchi bo'lsin
+        texts.reverse()
+        return list(dict.fromkeys(texts))
 
     async def speech_to_text(self, audio: bytes, filename: str = "voice.ogg", names: list[str] | None = None,
-                             **_: object) -> str:
+                             models: list[str] | None = None, **_: object) -> str:
         ext = filename[filename.rfind("."):].lower() if "." in filename else ".ogg"
         prompt = TRANSCRIBE_PROMPT
         if names:
@@ -50,7 +66,7 @@ class GeminiSTT:
         r = None
         last_error = ""
         # Band bo'lsa (429/503) yoki javob kechiksa, qayta urinamiz, keyin zaxira modelga o'tamiz
-        for model in self.models:
+        for model in models or self.models:
             for attempt in range(2):
                 try:
                     r = await self.http.post(f"{API}/models/{model}:generateContent", json=body)
