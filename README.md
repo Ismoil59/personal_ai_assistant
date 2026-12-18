@@ -32,8 +32,8 @@ u nima qilish kerakligini tushunadi va bajaradi:
   o'qiydi. Javoblar odatda matn bo'ladi. Xulosa, ro'yxat yoki javobni ovozda eshitmoqchi bo'lsangiz,
   "ovozli xabarda jo'nat" deng: masalan "Buxgalterdan kelgan excelning xulosasini ovozli xabarda jo'nat".
   Ovozli javob faqat sizga keladi.
-- **Avto-javob.** Kimdir sizga shaxsiyda yozsa, bot sizning uslubingizda javob tayyorlaydi va avval sizga
-  "✅ Yuborish / ❌ Kerak emas" tugmalari bilan ko'rsatadi (`AUTO_REPLY=auto` bo'lsa o'zi yuboradi).
+- **Avto-javob.** Kimdir sizga shaxsiyda yozsa, bot sizning uslubingizda javob tayyorlaydi, o'zi
+  sizga ko'rsatadi va 1 daqiqada bekor qilmasangiz yuboradi (`AUTO_REPLY=preview` qilsangiz, tasdiqni kutadi).
   - O'zingiz o'sha chatda yozsangiz, bot 15 daqiqa jim turadi va tayyor qoralama bekor bo'ladi.
   - "ok", "rahmat", stiker yoki reklamaga javob yozmaydi. Guruh, kanal va botlarga yozmaydi.
   - Pul, qarz, narx va uchrashuvga rozilik bermaydi; karta, manzil, telefon raqamini aytmaydi.
@@ -41,6 +41,12 @@ u nima qilish kerakligini tushunadi va bajaradi:
   - Uslubni sizning haqiqiy yuborgan xabarlaringizdan o'rganadi (30 ta namuna, har kuni tekshiriladi, haftada yangilanadi).
     Xodimlarga yuboriladigan vazifa xabarlari ham shu uslubda yoziladi.
   - Claude limiti yoki balansi tugasa, 30 daqiqa kutadi va sizga bir marta xabar beradi.
+- **Sizning uslubingizda yozish.** Telegram Desktop'da chatni eksport qiling (⋮ → Export chat history, HTML),
+  papkalarni loyihadagi `Char_History` ga qo'ying va bir marta ishga tushiring:
+  `.venv\Scripts\python -m assistant.import_chats Char_History`. Bot sizning xabarlaringizdan namunalar va
+  uslub belgilarini (uzunlik, imlo, smayllar, ko'p ishlatadigan so'zlar) oladi. Karta raqami, havola va kodlar
+  olinmaydi, yozishmalar hech qayerga yuborilmaydi va gitga tushmaydi. Xabarlar "yozmoqda..." bilan,
+  qatorma-qator yuboriladi (`HUMAN_TYPING`). Kimdir jiddiy "botmisan?" deb so'rasa, bot yolg'on gapirmaydi.
 - **Buyruqlar.** `/holat` (holat), `/pauza` va `/davom` (avto-javobni to'xtatish va yoqish),
   `/profil` (bot sizga bo'lim-bo'lim savol beradi va profilni to'ldiradi; o'tkazish: "keyingisi", to'xtatish: "bo'ldi").
   Profildagi narsalarni bot sizga yozgan odamga aytishi mumkin, shuning uchun parol, karta, telefon raqami yozilmaydi.
@@ -64,14 +70,13 @@ u nima qilish kerakligini tushunadi va bajaradi:
 | Claude API | Buyruqni tushunish, xabar yozish, tilni aniqlash, sifat nazorati, savollarga javob |
 | Gemini | Ovozli xabarlarni matnga o'girish (STT). `GEMINI_API_KEY` bo'lmasa ElevenLabs ishlatiladi |
 | ElevenLabs | Faqat sizga ovozli javob (TTS), sizning klonlangan ovozingizda, "ovozli xabarda jo'nat" desangiz |
-| iCloud kalendari (ixtiyoriy) | Vaqti bor vazifalar iPhone'dagi "Yordamchi" kalendariga signal bilan qo'shiladi |
+| iCloud kalendari (hozircha o'chiq) | `CALENDAR=on` bo'lsa, vaqti bor vazifalar iPhone'dagi "Yordamchi" kalendariga qo'shiladi |
 | SQLite | Vazifalar va tarix (`data/assistant.db`) |
 | APScheduler | Eslatmalar va kechki ro'yxat |
 
-Standart holatda yordamchi ishchiga yuborishdan oldin sizga **qoralamani ko'rsatadi** va
-"✅ Yuborish" / "❌ Bekor" (yoki `ha` / `yo'q`) javobingizni kutadi. 5 daqiqada javob bo'lmasa,
-xabar o'zi yuboriladi (`AUTO_SEND_MINUTES`). `.env` da `SEND_POLICY=auto`
-qilsangiz, sifat nazoratidan o'tgan xabarlar darhol yuboriladi.
+Standart holatda yordamchi yuboriladigan xabarni sizga **"❌ Bekor qilish"** tugmasi bilan ko'rsatadi.
+1 daqiqa ichida bekor qilmasangiz, o'zi yuboradi (`AUTO_SEND_MINUTES`). Tasdiqlash shart emas, "✅ Hozir yuborish"
+bilan kutmasdan yuborish ham mumkin. Avto-javoblar ham shunday ishlaydi.
 
 ## Kerakli narsalar
 
@@ -156,13 +161,14 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 
 | O'zgaruvchi | Standart | Izoh |
 |---|---|---|
-| `SEND_POLICY` | `confirm` | `confirm` — avval sizga qoralama; `auto` — sifat nazoratidan o'tsa darhol yuboradi |
-| `AUTO_SEND_MINUTES` | `5` | `confirm` rejimida javob bo'lmasa, necha daqiqadan keyin o'zi yuboriladi (`0` = hech qachon) |
+| `SEND_POLICY` | `auto` | `auto` — tasdiqsiz yuboradi, sizga nusxasi keladi; `confirm` — avval sizga qoralama |
+| `AUTO_SEND_MINUTES` | `1` | Xabar sizga ko'rsatilgandan necha daqiqa keyin o'zi yuboriladi (shu vaqtda "❌ Bekor qilish" mumkin) |
 | `ELEVENLABS_STT_LANGUAGE` | `uz` | Ovozli buyruqlar tili yoki `auto` |
 | `CONTEXT_MAX_MESSAGES` | `1000` | Chatdan birinchi marta o'qiladigan xabarlar soni |
 | `TRANSCRIBE_CHAT_VOICE` | `true` | Chatdagi oxirgi ovozli xabarlarni ham o'qish (ElevenLabs krediti) |
 | `ELEVENLABS_STT_SECOND_MODEL` | `scribe_v2` | Ovozni ikkinchi modelda ham o'qib solishtirish; `off` = o'chirish |
 | `SHARE_CHAT_NAMES` | `true` | Oxirgi chatlar nomi ovozni tanishda yordam beradi (ElevenLabs va Claude'ga yuboriladi) |
+| `CALENDAR` | `off` | iPhone kalendariga qo'shish (`on` qilsangiz, pastdagi ikkisi ham kerak) |
 | `ICLOUD_EMAIL`, `ICLOUD_APP_PASSWORD` | bo'sh | iPhone kalendari uchun; parol [account.apple.com](https://account.apple.com) da yaratiladi (App-Specific Passwords) |
 | `TRACK_COMPLETION` | `true` | Ishchi javobidan bajarilganini aniqlash va muddat o'tsa eslatish |
 | `WEEKLY_REPORT_DAY`, `WEEKLY_REPORT_TIME` | `1`, `09:00` | Haftalik hisobot kuni (1 = dushanba, 0 = o'chirilgan) va vaqti |
@@ -182,9 +188,10 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `BACKFILL_LIMIT` | `300` | Birinchi ishga tushishda nechta eski xabardan profil tuzilsin |
 | `BACKFILL_VOICE_LIMIT` | `30` | Shulardan nechta ovozli xabar matnga o'girilsin |
 | `PROFILE_UPDATE_EVERY` | `20` | Har nechta xabarda "siz haqingizda" profil yangilansin |
-| `AUTO_REPLY` | `preview` | Avto-javob: `off`, `preview` (avval sizga ko'rsatadi) yoki `auto` |
+| `AUTO_REPLY` | `auto` | Avto-javob: `off`, `preview` (avval sizga ko'rsatadi) yoki `auto` |
 | `AUTO_REPLY_WAIT_SECONDS` | `60` | Javob tayyorlashdan oldin kutish (ketma-ket xabarlar birga o'qiladi) |
 | `OWNER_TAKEOVER_MINUTES` | `15` | O'zingiz yozsangiz, bot o'sha chatda necha daqiqa jim turadi |
+| `HUMAN_TYPING` | `true` | "Yozmoqda..." ko'rsatib, qatorlarni alohida xabar qilib yuborish |
 | `STYLE_SAMPLES` | `30` | Uslub uchun nechta o'z xabaringiz namuna olinadi |
 | `PRAYER_REMINDERS`, `PRAYER_LIST` | `true`, hammasi | Namoz eslatmalari va qaysi namozlar |
 | `PRAYER_REMIND_BEFORE_MINUTES` | `0` | Namozdan necha daqiqa oldin eslatilsin |

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
 import re
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -57,6 +58,14 @@ def _good_sample(text: str) -> bool:
         and sum(c.isdigit() for c in text) < 6
 
 
+def split_human(text: str, limit: int = 6) -> list[str]:
+    """Qisqa qatorlarni alohida xabar qiladi. Uzun yoki ko'p qatorli matn (ro'yxat, vazifa) bitta xabar qoladi."""
+    lines = [x.strip() for x in text.strip().split("\n") if x.strip()]
+    if 1 < len(lines) <= limit and all(len(x) <= 200 for x in lines):
+        return lines
+    return [text.strip()]
+
+
 class AutoReplyMixin:
     # ------------------------------------------------------------------ setup
     def _init_autoreply(self) -> None:
@@ -76,12 +85,28 @@ class AutoReplyMixin:
         )
 
     async def send_as_owner(self, chat_id: int, text: str):
-        """Bot egasi nomidan yuboradigan har bir xabar shu orqali: buni egasi o'zi yozdi deb o'ylamaymiz."""
-        self._own_texts.add((chat_id, text.strip()))
-        sent = await self.user.send_message(chat_id, text)
-        if sent is not None:
-            self._own_sent.add((chat_id, sent.id))
+        """Bot egasi nomidan yuboradigan har bir xabar shu orqali: buni egasi o'zi yozdi deb o'ylamaymiz.
+
+        Odamdek: qatorlar alohida xabar bo'lib ketadi, har biridan oldin "yozmoqda..." ko'rinadi.
+        """
+        parts = split_human(text) if self.s.human_typing else [text]
+        sent = None
+        for part in parts:
+            self._own_texts.add((chat_id, part.strip()))
+            if self.s.human_typing:
+                await self._type_like_human(chat_id, part)
+            sent = await self.user.send_message(chat_id, part)
+            if sent is not None:
+                self._own_sent.add((chat_id, sent.id))
         return sent
+
+    async def _type_like_human(self, chat_id: int, text: str) -> None:
+        delay = min(8.0, 1.0 + len(text) * random.uniform(0.04, 0.07))
+        try:
+            async with self.user.action(chat_id, "typing"):
+                await asyncio.sleep(delay)
+        except Exception:  # noqa: BLE001  (yozmoqda belgisi ko'rinmasa ham xabar ketsin)
+            await asyncio.sleep(delay)
 
     # ------------------------------------------------------------------ state
     def is_paused(self) -> bool:
@@ -214,7 +239,7 @@ class AutoReplyMixin:
             try:
                 result = await self.claude.auto_reply(
                     profile=self.store.get_memory("profile"),
-                    style_samples=self.store.get_memory("style_samples"),
+                    style_samples=self.style_text(),
                     chat_name=name,
                     conversation=conversation,
                     language_hint="",
@@ -230,9 +255,10 @@ class AutoReplyMixin:
             if result.get("skip") or not reply or reply == "[SKIP]":
                 return "skipped"
 
-            if self.s.auto_reply == "auto":
-                if self._blocked(chat):  # tayyorlash paytida egasi o'zi yozgan bo'lishi mumkin
-                    return "owner_active"
+            if self._blocked(chat):  # tayyorlash paytida egasi o'zi yozgan bo'lishi mumkin
+                return "owner_active"
+            minutes = self.s.auto_send_minutes
+            if self.s.auto_reply == "auto" and minutes <= 0:
                 latest = await self.user.get_messages(chat, limit=1)
                 if latest and latest[0].out:
                     return "owner_answered"
@@ -240,21 +266,27 @@ class AutoReplyMixin:
                 await self.notify(f"🤖 Avto-javob yuborildi\n👤 {name}\n💬 {incoming}\n\n✍️ {reply}")
                 return "sent"
 
-            draft_id = self.store.save_draft({
-                "stage": "autoreply", "peer_id": chat, "name": name, "incoming": incoming,
-                "message": reply, "after_id": msgs[0].id,
-            })
+            payload = {"stage": "autoreply", "peer_id": chat, "name": name, "incoming": incoming,
+                       "message": reply, "after_id": msgs[0].id}
+            timed = self.s.auto_reply == "auto"
+            if timed:
+                payload["auto_send_at"] = (datetime.now(UTC) + timedelta(minutes=minutes)).isoformat()
+            draft_id = self.store.save_draft(payload)
             self.store.set_draft_status(draft_id, "autoreply")
             note = (result.get("note") or "").strip()
-            text = (f"💬 {name} yozdi:\n{incoming}\n\n✍️ Javob qoralamasi:\n{reply}"
+            text = (f"💬 {name} yozdi:\n{incoming}\n\n✍️ Javob:\n{reply}"
                     + (f"\n\nℹ️ {note}" if note else ""))
+            if timed:
+                text += f"\n\n⏱ {minutes} daqiqadan keyin o'zi yuboriladi."
             if self.bot:
-                buttons = [[Button.inline("✅ Yuborish", f"arsend:{draft_id}"),
-                            Button.inline("❌ Kerak emas", f"arskip:{draft_id}")]]
+                buttons = [[Button.inline("❌ Bekor qilish", f"arskip:{draft_id}"),
+                            Button.inline("✅ Hozir yuborish" if timed else "✅ Yuborish", f"arsend:{draft_id}")]]
                 await self.notify(text, buttons=buttons)
+            elif timed:
+                await self.notify(text + " Bekor qilish: \"javob yo'q\". Hozir yuborish: \"javob ha\".")
             else:
                 await self.notify(text + "\n\nYuborish: \"javob ha\". Kerak emas: e'tibor bermang.")
-            return "previewed"
+            return "scheduled" if timed else "previewed"
 
     async def _conversation_text(self, msgs, name: str) -> str:
         lines = []
@@ -312,15 +344,36 @@ class AutoReplyMixin:
             await self.notify(f"✖️ {found[0]['name']} ga javob yuborilmadi.")
 
     async def _quick_auto_reply(self, text: str) -> bool:
-        """Saved Messages rejimida: "javob ha" oxirgi avto-javob qoralamasini yuboradi."""
-        if text.strip().lower() not in {"javob ha", "javob yubor", "javobni yubor"}:
+        """Saved Messages rejimida: "javob ha" yuboradi, "javob yo'q" bekor qiladi (oxirgi avto-javob)."""
+        low = text.strip().lower()
+        send = low in {"javob ha", "javob yubor", "javobni yubor"}
+        cancel = low in {"javob yo'q", "javob yoq", "javob bekor", "javobni bekor qil"}
+        if not (send or cancel):
             return False
         drafts = self.store.pending_drafts("autoreply")
         if not drafts:
-            await self.notify("Yuboriladigan javob qoralamasi yo'q.")
+            await self.notify("Kutayotgan avto-javob yo'q.")
             return True
-        await self.confirm_auto_reply(drafts[-1][0])
+        await (self.confirm_auto_reply if send else self.skip_auto_reply)(drafts[-1][0])
         return True
+
+    async def autoreply_tick(self) -> None:
+        """Bekor qilinmagan avto-javoblarni vaqti kelganda yuboradi."""
+        now = datetime.now(UTC)
+        for draft_id, payload in self.store.pending_drafts("autoreply"):
+            at = payload.get("auto_send_at")
+            if not at or datetime.fromisoformat(at) > now:
+                continue
+            if now - datetime.fromisoformat(at) > timedelta(minutes=10):  # kompyuter o'chiq bo'lgan
+                self.store.set_draft_status(draft_id, "cancelled")
+                continue
+            if self._blocked(payload["peer_id"]) in {"paused", "owner_active"}:
+                self.store.set_draft_status(draft_id, "cancelled")
+                continue
+            try:
+                await self.confirm_auto_reply(draft_id)
+            except Exception:  # noqa: BLE001
+                log.exception("Avto-javob yuborilmadi: %s", draft_id)
 
     # ------------------------------------------------------------------ style samples
     async def collect_style_samples(self, force: bool = False) -> int:
@@ -355,6 +408,18 @@ class AutoReplyMixin:
         self.store.set_memory("style_samples_at", datetime.now(UTC).isoformat())
         log.info("Uslub namunalari yangilandi: %s ta", len(samples))
         return len(samples)
+
+    def style_text(self) -> str:
+        """Uslub qo'llanmasi + eksportdan va jonli chatlardan olingan namunalar."""
+        parts = []
+        guide = self.store.get_memory("style_guide")
+        if guide:
+            parts.append("Uslub belgilari:\n" + guide)
+        samples = "\n".join(x for x in (self.store.get_memory("style_samples_export"),
+                                        self.store.get_memory("style_samples")) if x)
+        if samples:
+            parts.append("Namuna xabarlar:\n" + samples)
+        return "\n\n".join(parts)
 
     async def _style_samples_safe(self) -> None:
         try:

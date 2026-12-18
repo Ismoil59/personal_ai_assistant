@@ -14,3 +14,7 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+
+# Telegram chat eksportlari (shaxsiy yozishmalar)
+Char_History/
+ChatExport_*/
