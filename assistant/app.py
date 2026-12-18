@@ -644,7 +644,8 @@ class Assistant(AutoReplyMixin):
             recurrence_id=payload.get("recurrence_id"),
         )
         self._close_replaced(payload.get("replaces_task_id"))
-        await self.notify(f"✅ Yuborildi ({delivered_as})\n\n{fmt.task_card(task, self._today())}\n{self._reminder_note(task)}")
+        await self.notify(f"✅ Yuborildi ({delivered_as})\n\n{fmt.task_card(task, self._today())}\n{self._reminder_note(task)}"
+                          f"\n\n💬 {payload['message']}")
 
     def _cancel_button(self, draft_id: int):
         return [[Button.inline("❌ Bekor", f"cancel:{draft_id}")]] if self.bot else None
