@@ -230,9 +230,10 @@ class AutoReplyMixin:
             if result.get("skip") or not reply or reply == "[SKIP]":
                 return "skipped"
 
-            if self.s.auto_reply == "auto":
-                if self._blocked(chat):  # tayyorlash paytida egasi o'zi yozgan bo'lishi mumkin
-                    return "owner_active"
+            if self._blocked(chat):  # tayyorlash paytida egasi o'zi yozgan bo'lishi mumkin
+                return "owner_active"
+            minutes = self.s.auto_send_minutes
+            if self.s.auto_reply == "auto" and minutes <= 0:
                 latest = await self.user.get_messages(chat, limit=1)
                 if latest and latest[0].out:
                     return "owner_answered"
@@ -240,21 +241,27 @@ class AutoReplyMixin:
                 await self.notify(f"🤖 Avto-javob yuborildi\n👤 {name}\n💬 {incoming}\n\n✍️ {reply}")
                 return "sent"
 
-            draft_id = self.store.save_draft({
-                "stage": "autoreply", "peer_id": chat, "name": name, "incoming": incoming,
-                "message": reply, "after_id": msgs[0].id,
-            })
+            payload = {"stage": "autoreply", "peer_id": chat, "name": name, "incoming": incoming,
+                       "message": reply, "after_id": msgs[0].id}
+            timed = self.s.auto_reply == "auto"
+            if timed:
+                payload["auto_send_at"] = (datetime.now(UTC) + timedelta(minutes=minutes)).isoformat()
+            draft_id = self.store.save_draft(payload)
             self.store.set_draft_status(draft_id, "autoreply")
             note = (result.get("note") or "").strip()
-            text = (f"💬 {name} yozdi:\n{incoming}\n\n✍️ Javob qoralamasi:\n{reply}"
+            text = (f"💬 {name} yozdi:\n{incoming}\n\n✍️ Javob:\n{reply}"
                     + (f"\n\nℹ️ {note}" if note else ""))
+            if timed:
+                text += f"\n\n⏱ {minutes} daqiqadan keyin o'zi yuboriladi."
             if self.bot:
-                buttons = [[Button.inline("✅ Yuborish", f"arsend:{draft_id}"),
-                            Button.inline("❌ Kerak emas", f"arskip:{draft_id}")]]
+                buttons = [[Button.inline("❌ Bekor qilish", f"arskip:{draft_id}"),
+                            Button.inline("✅ Hozir yuborish" if timed else "✅ Yuborish", f"arsend:{draft_id}")]]
                 await self.notify(text, buttons=buttons)
+            elif timed:
+                await self.notify(text + " Bekor qilish: \"javob yo'q\". Hozir yuborish: \"javob ha\".")
             else:
                 await self.notify(text + "\n\nYuborish: \"javob ha\". Kerak emas: e'tibor bermang.")
-            return "previewed"
+            return "scheduled" if timed else "previewed"
 
     async def _conversation_text(self, msgs, name: str) -> str:
         lines = []
@@ -312,15 +319,36 @@ class AutoReplyMixin:
             await self.notify(f"✖️ {found[0]['name']} ga javob yuborilmadi.")
 
     async def _quick_auto_reply(self, text: str) -> bool:
-        """Saved Messages rejimida: "javob ha" oxirgi avto-javob qoralamasini yuboradi."""
-        if text.strip().lower() not in {"javob ha", "javob yubor", "javobni yubor"}:
+        """Saved Messages rejimida: "javob ha" yuboradi, "javob yo'q" bekor qiladi (oxirgi avto-javob)."""
+        low = text.strip().lower()
+        send = low in {"javob ha", "javob yubor", "javobni yubor"}
+        cancel = low in {"javob yo'q", "javob yoq", "javob bekor", "javobni bekor qil"}
+        if not (send or cancel):
             return False
         drafts = self.store.pending_drafts("autoreply")
         if not drafts:
-            await self.notify("Yuboriladigan javob qoralamasi yo'q.")
+            await self.notify("Kutayotgan avto-javob yo'q.")
             return True
-        await self.confirm_auto_reply(drafts[-1][0])
+        await (self.confirm_auto_reply if send else self.skip_auto_reply)(drafts[-1][0])
         return True
+
+    async def autoreply_tick(self) -> None:
+        """Bekor qilinmagan avto-javoblarni vaqti kelganda yuboradi."""
+        now = datetime.now(UTC)
+        for draft_id, payload in self.store.pending_drafts("autoreply"):
+            at = payload.get("auto_send_at")
+            if not at or datetime.fromisoformat(at) > now:
+                continue
+            if now - datetime.fromisoformat(at) > timedelta(minutes=10):  # kompyuter o'chiq bo'lgan
+                self.store.set_draft_status(draft_id, "cancelled")
+                continue
+            if self._blocked(payload["peer_id"]) in {"paused", "owner_active"}:
+                self.store.set_draft_status(draft_id, "cancelled")
+                continue
+            try:
+                await self.confirm_auto_reply(draft_id)
+            except Exception:  # noqa: BLE001
+                log.exception("Avto-javob yuborilmadi: %s", draft_id)
 
     # ------------------------------------------------------------------ style samples
     async def collect_style_samples(self, force: bool = False) -> int:

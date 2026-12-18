@@ -101,14 +101,20 @@ def test_confirm_flow(tmp_path):
 def test_auto_flow_and_cancel(tmp_path):
     a = make(tmp_path, policy="auto")
     asyncio.run(a.handle_command("..."))
+    assert not any(peer == 42 for peer, _ in a.user.sent)  # avval faqat egasiga ko'rsatiladi
+    assert "1 daqiqadan keyin" in a.user.sent[-1][1]
+    _drafts_due(a, 0)
+    asyncio.run(a.auto_send_tick())
     assert any(peer == 42 for peer, _ in a.user.sent)
 
     (tmp_path / "b").mkdir()
-    b = make(tmp_path / "b")
+    b = make(tmp_path / "b", policy="auto")
 
     async def run():
         await b.handle_command("...")
         assert await b._handle_quick_reply("yo'q")
+        _drafts_due(b, 0)
+        await b.auto_send_tick()
         assert not any(peer == 42 for peer, _ in b.user.sent)
 
     asyncio.run(run())
@@ -213,13 +219,16 @@ def test_messages_to_chats_are_always_text(tmp_path):
     asyncio.run(run())
 
 
-def test_auto_sends_without_confirmation_and_shows_copy(tmp_path):
+def test_auto_sends_after_a_minute_without_confirmation_and_shows_copy(tmp_path):
     a = make(tmp_path, policy="auto")
 
     async def fix(**kw):
         return {"approved": False, "issues": ["imlo"], "final_message": "Tuzatilgan matn"}
     a.claude.quality_check = fix
     asyncio.run(a.handle_command("..."))
+    assert "Bekor qilish" in a.user.sent[-1][1]
+    _drafts_due(a, 0)
+    asyncio.run(a.auto_send_tick())
     assert (42, "Tuzatilgan matn") in a.user.sent
     copy = [t for p, t in a.user.sent if p == "me"][-1]
     assert "Yuborildi" in copy and "Tuzatilgan matn" in copy

@@ -148,9 +148,27 @@ def test_duplicate_skip_and_auto_mode(tmp_path):
     assert asyncio.run(a.auto_reply(CHAT, 2)) == "skipped"
     assert asyncio.run(a.auto_reply(CHAT, 2)) == "duplicate"
     a.user.history.append(msg(3, "Javob ber"))
-    assert asyncio.run(a.auto_reply(CHAT, 3)) == "sent"
+    assert asyncio.run(a.auto_reply(CHAT, 3)) == "scheduled"
+    assert _to_chat(a) == [] and "1 daqiqadan keyin" in _owner_notes(a)[-1]
+    asyncio.run(a.autoreply_tick())
+    assert _to_chat(a) == []  # vaqti kelmagan
+    draft_id, payload = a.store.pending_drafts("autoreply")[0]
+    payload["auto_send_at"] = (datetime.now(UTC) - timedelta(seconds=5)).isoformat()
+    a.store.update_draft(draft_id, payload)
+    asyncio.run(a.autoreply_tick())
     assert _to_chat(a) == ["hozir bandman, keyin yozaman"]
-    assert "Avto-javob yuborildi" in _owner_notes(a)[-1]
+
+
+def test_auto_reply_can_be_cancelled(tmp_path):
+    a = _setup(tmp_path, "auto", None, {"skip": False, "reply": "xo'p", "note": ""})
+    assert asyncio.run(a.auto_reply(CHAT, 2)) == "scheduled"
+    assert asyncio.run(a._quick_auto_reply("javob yo'q"))
+    draft_id = a.store.pending_drafts("cancelled")[0][0]
+    payload, _ = a.store.get_draft(draft_id)
+    payload["auto_send_at"] = (datetime.now(UTC) - timedelta(seconds=5)).isoformat()
+    a.store.update_draft(draft_id, payload)
+    asyncio.run(a.autoreply_tick())
+    assert _to_chat(a) == []
 
 
 def test_limit_pause_and_resume(tmp_path):

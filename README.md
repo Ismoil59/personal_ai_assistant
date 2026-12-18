@@ -33,7 +33,7 @@ u nima qilish kerakligini tushunadi va bajaradi:
   "ovozli xabarda jo'nat" deng: masalan "Buxgalterdan kelgan excelning xulosasini ovozli xabarda jo'nat".
   Ovozli javob faqat sizga keladi.
 - **Avto-javob.** Kimdir sizga shaxsiyda yozsa, bot sizning uslubingizda javob tayyorlaydi, o'zi
-  yuboradi va sizga nusxasini ko'rsatadi (`AUTO_REPLY=preview` qilsangiz, avval tugma bilan tasdiqlaysiz).
+  sizga ko'rsatadi va 1 daqiqada bekor qilmasangiz yuboradi (`AUTO_REPLY=preview` qilsangiz, tasdiqni kutadi).
   - O'zingiz o'sha chatda yozsangiz, bot 15 daqiqa jim turadi va tayyor qoralama bekor bo'ladi.
   - "ok", "rahmat", stiker yoki reklamaga javob yozmaydi. Guruh, kanal va botlarga yozmaydi.
   - Pul, qarz, narx va uchrashuvga rozilik bermaydi; karta, manzil, telefon raqamini aytmaydi.
@@ -68,9 +68,9 @@ u nima qilish kerakligini tushunadi va bajaradi:
 | SQLite | Vazifalar va tarix (`data/assistant.db`) |
 | APScheduler | Eslatmalar va kechki ro'yxat |
 
-Standart holatda yordamchi xabarni **tasdiqlashingizni kutmasdan yuboradi** va sizga nima yuborganini
-ko'rsatadi ("✅ Yuborildi" va matni). Avto-javoblar ham shunday. Avval qoralamani ko'rib tasdiqlamoqchi
-bo'lsangiz, `.env` da `SEND_POLICY=confirm` va `AUTO_REPLY=preview` qiling.
+Standart holatda yordamchi yuboriladigan xabarni sizga **"❌ Bekor qilish"** tugmasi bilan ko'rsatadi.
+1 daqiqa ichida bekor qilmasangiz, o'zi yuboradi (`AUTO_SEND_MINUTES`). Tasdiqlash shart emas, "✅ Hozir yuborish"
+bilan kutmasdan yuborish ham mumkin. Avto-javoblar ham shunday ishlaydi.
 
 ## Kerakli narsalar
 
@@ -156,7 +156,7 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | O'zgaruvchi | Standart | Izoh |
 |---|---|---|
 | `SEND_POLICY` | `auto` | `auto` — tasdiqsiz yuboradi, sizga nusxasi keladi; `confirm` — avval sizga qoralama |
-| `AUTO_SEND_MINUTES` | `5` | `confirm` rejimida javob bo'lmasa, necha daqiqadan keyin o'zi yuboriladi (`0` = hech qachon) |
+| `AUTO_SEND_MINUTES` | `1` | Xabar sizga ko'rsatilgandan necha daqiqa keyin o'zi yuboriladi (shu vaqtda "❌ Bekor qilish" mumkin) |
 | `ELEVENLABS_STT_LANGUAGE` | `uz` | Ovozli buyruqlar tili yoki `auto` |
 | `CONTEXT_MAX_MESSAGES` | `1000` | Chatdan birinchi marta o'qiladigan xabarlar soni |
 | `TRANSCRIBE_CHAT_VOICE` | `true` | Chatdagi oxirgi ovozli xabarlarni ham o'qish (ElevenLabs krediti) |

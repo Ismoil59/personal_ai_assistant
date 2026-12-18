@@ -97,7 +97,7 @@ class Settings:
     elevenlabs_stt_language: str | None = "uz"
     elevenlabs_stt_second_model: str | None = "scribe_v2"
     share_chat_names: bool = True
-    auto_send_minutes: int = 5  # 0 = tasdiqsiz hech qachon yuborilmaydi
+    auto_send_minutes: int = 1  # 0 = tasdiqsiz hech qachon yuborilmaydi
     track_completion: bool = True
     weekly_report_day: int = 1  # 1 = dushanba ... 7 = yakshanba, 0 = yuborilmaydi
     weekly_report_time: time = time(9, 0)
@@ -202,7 +202,7 @@ def load_settings(env_file: str | None = None) -> Settings:
         icloud_calendar=(os.getenv("ICLOUD_CALENDAR") or "Yordamchi").strip(),
         context_max_messages=int(os.getenv("CONTEXT_MAX_MESSAGES") or 1000),
         transcribe_chat_voice=_bool("TRANSCRIBE_CHAT_VOICE", True),
-        auto_send_minutes=int((os.getenv("AUTO_SEND_MINUTES") or "5").strip()),
+        auto_send_minutes=int((os.getenv("AUTO_SEND_MINUTES") or "1").strip()),
         backfill_limit=int(os.getenv("BACKFILL_LIMIT") or 300),
         backfill_voice_limit=int(os.getenv("BACKFILL_VOICE_LIMIT") or 30),
         profile_update_every=int(os.getenv("PROFILE_UPDATE_EVERY") or 20),

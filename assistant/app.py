@@ -149,7 +149,8 @@ class Assistant(AutoReplyMixin):
         )
         if self.calendar:
             self.scheduler.add_job(self.calendar_tick, "interval", seconds=30, next_run_time=datetime.now(self.s.tz))
-        self.scheduler.add_job(self.auto_send_tick, "interval", seconds=20)
+        self.scheduler.add_job(self.auto_send_tick, "interval", seconds=10)
+        self.scheduler.add_job(self.autoreply_tick, "interval", seconds=10)
         if self.s.prayer_reminders or self.s.ramadan_reminders:
             self.scheduler.add_job(self.prayer_tick, "interval", seconds=30, next_run_time=datetime.now(self.s.tz))
         self.scheduler.start()
@@ -558,14 +559,16 @@ class Assistant(AutoReplyMixin):
             "replaces_task_id": intent.get("replaces_task_id") or 0,
             "qc_issues": qc.get("issues") or [],
         }
-        auto_send = self.s.send_policy == "confirm" and self.s.auto_send_minutes > 0 and bool(qc.get("approved"))
+        # auto: sizga ko'rsatadi va AUTO_SEND_MINUTES ichida bekor qilmasangiz o'zi yuboradi
+        # confirm: sifat nazoratidan o'tgan xabar shunday kutadi, qolganlari tasdiqni kutadi
+        auto_send = self.s.auto_send_minutes > 0 and (
+            self.s.send_policy == "auto" or (self.s.send_policy == "confirm" and bool(qc.get("approved"))))
         if auto_send:
             soonest = datetime.now(UTC) + timedelta(minutes=self.s.auto_send_minutes)
             payload["auto_send_at"] = max(soonest, send_at or soonest).isoformat()
         draft_id = self.store.save_draft(payload)
 
-        if self.s.send_policy == "auto":
-            # Tasdiqsiz: sifat nazorati tuzatgan matn yuboriladi, egasiga nusxasi boradi
+        if self.s.send_policy == "auto" and not auto_send:  # AUTO_SEND_MINUTES=0: kutmasdan
             await self.confirm_draft(draft_id)
             return
 
@@ -578,10 +581,10 @@ class Assistant(AutoReplyMixin):
                 ask += f"\n⏱ Javob bermasangiz, {self.s.auto_send_minutes} daqiqadan keyin o'zi yoqiladi."
         elif auto_send and send_at:
             ask = (f"🕒 {self._send_text(send_at.isoformat())} da yuboriladi.\n"
-                   "Tasdiqlash: ha. To'xtatish: yo'q.")
+                   "Bekor qilish: yo'q.")
         elif auto_send:
-            ask = (f"⏱ Javob bermasangiz, {self.s.auto_send_minutes} daqiqadan keyin o'zi yuboriladi.\n"
-                   "Hozir yuborish: ha. To'xtatish: yo'q.")
+            ask = (f"⏱ {self.s.auto_send_minutes} daqiqadan keyin o'zi yuboriladi.\n"
+                   "Bekor qilish: yo'q. Hozir yuborish: ha.")
         else:
             ask = "Yuboraymi? (ha / yo'q)"
         text = (
@@ -593,7 +596,8 @@ class Assistant(AutoReplyMixin):
         )
         buttons = None
         if self.bot:
-            buttons = [[Button.inline("✅ Yuborish", f"send:{draft_id}"), Button.inline("❌ Bekor", f"cancel:{draft_id}")]]
+            send_label = "✅ Hozir yuborish" if auto_send else "✅ Yuborish"
+            buttons = [[Button.inline("❌ Bekor qilish", f"cancel:{draft_id}"), Button.inline(send_label, f"send:{draft_id}")]]
         await self.notify(text, buttons=buttons)
 
     async def cancel_draft(self, draft_id: int) -> None:
