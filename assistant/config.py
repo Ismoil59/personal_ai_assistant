@@ -155,7 +155,8 @@ def load_settings(env_file: str | None = None) -> Settings:
     if send_policy not in {"confirm", "auto"}:
         raise SystemExit("SEND_POLICY faqat 'confirm' yoki 'auto' bo'lishi mumkin")
     icloud = [(os.getenv(k) or "").strip() for k in ("ICLOUD_EMAIL", "ICLOUD_APP_PASSWORD")]
-    if icloud[0].lower() == "off":
+    # Kalendar hozircha o'chiq: faqat CALENDAR=on bo'lsa ulanadi
+    if icloud[0].lower() == "off" or not _bool("CALENDAR", False):
         icloud = ["", ""]
     stt_second = (os.getenv("ELEVENLABS_STT_SECOND_MODEL") or "scribe_v2").strip().lower()
     stt_lang = (os.getenv("ELEVENLABS_STT_LANGUAGE") or "uz").strip().lower()

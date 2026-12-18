@@ -64,7 +64,7 @@ u nima qilish kerakligini tushunadi va bajaradi:
 | Claude API | Buyruqni tushunish, xabar yozish, tilni aniqlash, sifat nazorati, savollarga javob |
 | Gemini | Ovozli xabarlarni matnga o'girish (STT). `GEMINI_API_KEY` bo'lmasa ElevenLabs ishlatiladi |
 | ElevenLabs | Faqat sizga ovozli javob (TTS), sizning klonlangan ovozingizda, "ovozli xabarda jo'nat" desangiz |
-| iCloud kalendari (ixtiyoriy) | Vaqti bor vazifalar iPhone'dagi "Yordamchi" kalendariga signal bilan qo'shiladi |
+| iCloud kalendari (hozircha o'chiq) | `CALENDAR=on` bo'lsa, vaqti bor vazifalar iPhone'dagi "Yordamchi" kalendariga qo'shiladi |
 | SQLite | Vazifalar va tarix (`data/assistant.db`) |
 | APScheduler | Eslatmalar va kechki ro'yxat |
 
@@ -162,6 +162,7 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `TRANSCRIBE_CHAT_VOICE` | `true` | Chatdagi oxirgi ovozli xabarlarni ham o'qish (ElevenLabs krediti) |
 | `ELEVENLABS_STT_SECOND_MODEL` | `scribe_v2` | Ovozni ikkinchi modelda ham o'qib solishtirish; `off` = o'chirish |
 | `SHARE_CHAT_NAMES` | `true` | Oxirgi chatlar nomi ovozni tanishda yordam beradi (ElevenLabs va Claude'ga yuboriladi) |
+| `CALENDAR` | `off` | iPhone kalendariga qo'shish (`on` qilsangiz, pastdagi ikkisi ham kerak) |
 | `ICLOUD_EMAIL`, `ICLOUD_APP_PASSWORD` | bo'sh | iPhone kalendari uchun; parol [account.apple.com](https://account.apple.com) da yaratiladi (App-Specific Passwords) |
 | `TRACK_COMPLETION` | `true` | Ishchi javobidan bajarilganini aniqlash va muddat o'tsa eslatish |
 | `WEEKLY_REPORT_DAY`, `WEEKLY_REPORT_TIME` | `1`, `09:00` | Haftalik hisobot kuni (1 = dushanba, 0 = o'chirilgan) va vaqti |
