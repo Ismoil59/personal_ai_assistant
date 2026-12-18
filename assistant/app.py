@@ -564,7 +564,8 @@ class Assistant(AutoReplyMixin):
             payload["auto_send_at"] = max(soonest, send_at or soonest).isoformat()
         draft_id = self.store.save_draft(payload)
 
-        if self.s.send_policy == "auto" and qc.get("approved"):
+        if self.s.send_policy == "auto":
+            # Tasdiqsiz: sifat nazorati tuzatgan matn yuboriladi, egasiga nusxasi boradi
             await self.confirm_draft(draft_id)
             return
 

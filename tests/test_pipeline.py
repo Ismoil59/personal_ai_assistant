@@ -211,3 +211,15 @@ def test_messages_to_chats_are_always_text(tmp_path):
         assert not await a._handle_quick_reply("Sanjarga matn tayyorlashni ayt")
 
     asyncio.run(run())
+
+
+def test_auto_sends_without_confirmation_and_shows_copy(tmp_path):
+    a = make(tmp_path, policy="auto")
+
+    async def fix(**kw):
+        return {"approved": False, "issues": ["imlo"], "final_message": "Tuzatilgan matn"}
+    a.claude.quality_check = fix
+    asyncio.run(a.handle_command("..."))
+    assert (42, "Tuzatilgan matn") in a.user.sent
+    copy = [t for p, t in a.user.sent if p == "me"][-1]
+    assert "Yuborildi" in copy and "Tuzatilgan matn" in copy

@@ -32,8 +32,8 @@ u nima qilish kerakligini tushunadi va bajaradi:
   o'qiydi. Javoblar odatda matn bo'ladi. Xulosa, ro'yxat yoki javobni ovozda eshitmoqchi bo'lsangiz,
   "ovozli xabarda jo'nat" deng: masalan "Buxgalterdan kelgan excelning xulosasini ovozli xabarda jo'nat".
   Ovozli javob faqat sizga keladi.
-- **Avto-javob.** Kimdir sizga shaxsiyda yozsa, bot sizning uslubingizda javob tayyorlaydi va avval sizga
-  "✅ Yuborish / ❌ Kerak emas" tugmalari bilan ko'rsatadi (`AUTO_REPLY=auto` bo'lsa o'zi yuboradi).
+- **Avto-javob.** Kimdir sizga shaxsiyda yozsa, bot sizning uslubingizda javob tayyorlaydi, o'zi
+  yuboradi va sizga nusxasini ko'rsatadi (`AUTO_REPLY=preview` qilsangiz, avval tugma bilan tasdiqlaysiz).
   - O'zingiz o'sha chatda yozsangiz, bot 15 daqiqa jim turadi va tayyor qoralama bekor bo'ladi.
   - "ok", "rahmat", stiker yoki reklamaga javob yozmaydi. Guruh, kanal va botlarga yozmaydi.
   - Pul, qarz, narx va uchrashuvga rozilik bermaydi; karta, manzil, telefon raqamini aytmaydi.
@@ -68,10 +68,9 @@ u nima qilish kerakligini tushunadi va bajaradi:
 | SQLite | Vazifalar va tarix (`data/assistant.db`) |
 | APScheduler | Eslatmalar va kechki ro'yxat |
 
-Standart holatda yordamchi ishchiga yuborishdan oldin sizga **qoralamani ko'rsatadi** va
-"✅ Yuborish" / "❌ Bekor" (yoki `ha` / `yo'q`) javobingizni kutadi. 5 daqiqada javob bo'lmasa,
-xabar o'zi yuboriladi (`AUTO_SEND_MINUTES`). `.env` da `SEND_POLICY=auto`
-qilsangiz, sifat nazoratidan o'tgan xabarlar darhol yuboriladi.
+Standart holatda yordamchi xabarni **tasdiqlashingizni kutmasdan yuboradi** va sizga nima yuborganini
+ko'rsatadi ("✅ Yuborildi" va matni). Avto-javoblar ham shunday. Avval qoralamani ko'rib tasdiqlamoqchi
+bo'lsangiz, `.env` da `SEND_POLICY=confirm` va `AUTO_REPLY=preview` qiling.
 
 ## Kerakli narsalar
 
@@ -156,7 +155,7 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 
 | O'zgaruvchi | Standart | Izoh |
 |---|---|---|
-| `SEND_POLICY` | `confirm` | `confirm` — avval sizga qoralama; `auto` — sifat nazoratidan o'tsa darhol yuboradi |
+| `SEND_POLICY` | `auto` | `auto` — tasdiqsiz yuboradi, sizga nusxasi keladi; `confirm` — avval sizga qoralama |
 | `AUTO_SEND_MINUTES` | `5` | `confirm` rejimida javob bo'lmasa, necha daqiqadan keyin o'zi yuboriladi (`0` = hech qachon) |
 | `ELEVENLABS_STT_LANGUAGE` | `uz` | Ovozli buyruqlar tili yoki `auto` |
 | `CONTEXT_MAX_MESSAGES` | `1000` | Chatdan birinchi marta o'qiladigan xabarlar soni |
@@ -182,7 +181,7 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `BACKFILL_LIMIT` | `300` | Birinchi ishga tushishda nechta eski xabardan profil tuzilsin |
 | `BACKFILL_VOICE_LIMIT` | `30` | Shulardan nechta ovozli xabar matnga o'girilsin |
 | `PROFILE_UPDATE_EVERY` | `20` | Har nechta xabarda "siz haqingizda" profil yangilansin |
-| `AUTO_REPLY` | `preview` | Avto-javob: `off`, `preview` (avval sizga ko'rsatadi) yoki `auto` |
+| `AUTO_REPLY` | `auto` | Avto-javob: `off`, `preview` (avval sizga ko'rsatadi) yoki `auto` |
 | `AUTO_REPLY_WAIT_SECONDS` | `60` | Javob tayyorlashdan oldin kutish (ketma-ket xabarlar birga o'qiladi) |
 | `OWNER_TAKEOVER_MINUTES` | `15` | O'zingiz yozsangiz, bot o'sha chatda necha daqiqa jim turadi |
 | `STYLE_SAMPLES` | `30` | Uslub uchun nechta o'z xabaringiz namuna olinadi |
