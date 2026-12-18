@@ -73,7 +73,7 @@ def _required(name: str) -> str:
 class Settings:
     api_id: int
     api_hash: str
-    phone: str
+    phone: str | None
     bot_token: str | None
 
     anthropic_api_key: str | None
@@ -133,6 +133,8 @@ class Settings:
     stt_provider: str = "elevenlabs"
     gemini_api_key: str | None = None
     gemini_stt_model: str = "gemini-flash-lite-latest"
+    # Server (Railway) uchun: `python -m assistant.make_session` chiqargan matn. Bo'lsa, session fayli kerak emas
+    telegram_session: str | None = field(default=None, repr=False)
 
     @property
     def db_path(self) -> Path:
@@ -166,10 +168,12 @@ def load_settings(env_file: str | None = None) -> Settings:
     if stt_provider == "gemini" and not gemini_key:
         raise SystemExit("STT_PROVIDER=gemini uchun .env da GEMINI_API_KEY kerak")
     claude_backend = _choice("CLAUDE_BACKEND", "api", {"api", "cli"})
+    telegram_session = "".join((os.getenv("TELEGRAM_SESSION") or "").split()) or None
     return Settings(
         api_id=int(_required("TELEGRAM_API_ID")),
         api_hash=_required("TELEGRAM_API_HASH"),
-        phone=_required("TELEGRAM_PHONE"),
+        phone=(os.getenv("TELEGRAM_PHONE") or "").strip() or None if telegram_session else _required("TELEGRAM_PHONE"),
+        telegram_session=telegram_session,
         bot_token=(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip() or None,
         anthropic_api_key=None if claude_backend == "cli" else _required("ANTHROPIC_API_KEY"),
         claude_backend=claude_backend,
