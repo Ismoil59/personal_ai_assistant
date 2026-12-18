@@ -121,6 +121,7 @@ class Settings:
     auto_reply_wait_seconds: int = 60
     owner_takeover_minutes: int = 15
     style_samples_count: int = 30
+    human_typing: bool = True  # "yozmoqda..." va qatorlarni alohida xabar qilib yuborish
     # Namoz vaqtlari (Toshkent) va Ramazon
     prayer_reminders: bool = True
     prayer_list: tuple[str, ...] = ("bomdod", "peshin", "asr", "shom", "xufton")
@@ -212,6 +213,7 @@ def load_settings(env_file: str | None = None) -> Settings:
         auto_reply_wait_seconds=max(0, int(os.getenv("AUTO_REPLY_WAIT_SECONDS") or 60)),
         owner_takeover_minutes=max(0, int(os.getenv("OWNER_TAKEOVER_MINUTES") or 15)),
         style_samples_count=max(0, int(os.getenv("STYLE_SAMPLES") or 30)),
+        human_typing=_bool("HUMAN_TYPING", True),
         prayer_reminders=_bool("PRAYER_REMINDERS", True),
         prayer_list=_prayer_list(),
         prayer_remind_before=int(os.getenv("PRAYER_REMIND_BEFORE_MINUTES") or 0),

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
 import re
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -57,6 +58,14 @@ def _good_sample(text: str) -> bool:
         and sum(c.isdigit() for c in text) < 6
 
 
+def split_human(text: str, limit: int = 6) -> list[str]:
+    """Qisqa qatorlarni alohida xabar qiladi. Uzun yoki ko'p qatorli matn (ro'yxat, vazifa) bitta xabar qoladi."""
+    lines = [x.strip() for x in text.strip().split("\n") if x.strip()]
+    if 1 < len(lines) <= limit and all(len(x) <= 200 for x in lines):
+        return lines
+    return [text.strip()]
+
+
 class AutoReplyMixin:
     # ------------------------------------------------------------------ setup
     def _init_autoreply(self) -> None:
@@ -76,12 +85,28 @@ class AutoReplyMixin:
         )
 
     async def send_as_owner(self, chat_id: int, text: str):
-        """Bot egasi nomidan yuboradigan har bir xabar shu orqali: buni egasi o'zi yozdi deb o'ylamaymiz."""
-        self._own_texts.add((chat_id, text.strip()))
-        sent = await self.user.send_message(chat_id, text)
-        if sent is not None:
-            self._own_sent.add((chat_id, sent.id))
+        """Bot egasi nomidan yuboradigan har bir xabar shu orqali: buni egasi o'zi yozdi deb o'ylamaymiz.
+
+        Odamdek: qatorlar alohida xabar bo'lib ketadi, har biridan oldin "yozmoqda..." ko'rinadi.
+        """
+        parts = split_human(text) if self.s.human_typing else [text]
+        sent = None
+        for part in parts:
+            self._own_texts.add((chat_id, part.strip()))
+            if self.s.human_typing:
+                await self._type_like_human(chat_id, part)
+            sent = await self.user.send_message(chat_id, part)
+            if sent is not None:
+                self._own_sent.add((chat_id, sent.id))
         return sent
+
+    async def _type_like_human(self, chat_id: int, text: str) -> None:
+        delay = min(8.0, 1.0 + len(text) * random.uniform(0.04, 0.07))
+        try:
+            async with self.user.action(chat_id, "typing"):
+                await asyncio.sleep(delay)
+        except Exception:  # noqa: BLE001  (yozmoqda belgisi ko'rinmasa ham xabar ketsin)
+            await asyncio.sleep(delay)
 
     # ------------------------------------------------------------------ state
     def is_paused(self) -> bool:
@@ -214,7 +239,7 @@ class AutoReplyMixin:
             try:
                 result = await self.claude.auto_reply(
                     profile=self.store.get_memory("profile"),
-                    style_samples=self.store.get_memory("style_samples"),
+                    style_samples=self.style_text(),
                     chat_name=name,
                     conversation=conversation,
                     language_hint="",
@@ -383,6 +408,18 @@ class AutoReplyMixin:
         self.store.set_memory("style_samples_at", datetime.now(UTC).isoformat())
         log.info("Uslub namunalari yangilandi: %s ta", len(samples))
         return len(samples)
+
+    def style_text(self) -> str:
+        """Uslub qo'llanmasi + eksportdan va jonli chatlardan olingan namunalar."""
+        parts = []
+        guide = self.store.get_memory("style_guide")
+        if guide:
+            parts.append("Uslub belgilari:\n" + guide)
+        samples = "\n".join(x for x in (self.store.get_memory("style_samples_export"),
+                                        self.store.get_memory("style_samples")) if x)
+        if samples:
+            parts.append("Namuna xabarlar:\n" + samples)
+        return "\n\n".join(parts)
 
     async def _style_samples_safe(self) -> None:
         try:

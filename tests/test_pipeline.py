@@ -68,7 +68,7 @@ def make(tmp_path: Path, policy="confirm") -> Assistant:
         claude_model="claude-opus-5-5", claude_effort="medium", elevenlabs_api_key="x",
         elevenlabs_voice_id=None, elevenlabs_tts_model="eleven_v3", elevenlabs_stt_model="scribe_v1",
         tz=ZoneInfo("Asia/Tashkent"), morning_time=time(8), digest_time=time(21),
-        remind_before_minutes=10, send_policy=policy, remind_assignees=True,
+        remind_before_minutes=10, send_policy=policy, remind_assignees=True, human_typing=False,
         worker_tasks_command=True, default_language="uz", data_dir=tmp_path,
     )
     a = Assistant.__new__(Assistant)

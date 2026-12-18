@@ -41,6 +41,12 @@ u nima qilish kerakligini tushunadi va bajaradi:
   - Uslubni sizning haqiqiy yuborgan xabarlaringizdan o'rganadi (30 ta namuna, har kuni tekshiriladi, haftada yangilanadi).
     Xodimlarga yuboriladigan vazifa xabarlari ham shu uslubda yoziladi.
   - Claude limiti yoki balansi tugasa, 30 daqiqa kutadi va sizga bir marta xabar beradi.
+- **Sizning uslubingizda yozish.** Telegram Desktop'da chatni eksport qiling (⋮ → Export chat history, HTML),
+  papkalarni loyihadagi `Char_History` ga qo'ying va bir marta ishga tushiring:
+  `.venv\Scripts\python -m assistant.import_chats Char_History`. Bot sizning xabarlaringizdan namunalar va
+  uslub belgilarini (uzunlik, imlo, smayllar, ko'p ishlatadigan so'zlar) oladi. Karta raqami, havola va kodlar
+  olinmaydi, yozishmalar hech qayerga yuborilmaydi va gitga tushmaydi. Xabarlar "yozmoqda..." bilan,
+  qatorma-qator yuboriladi (`HUMAN_TYPING`). Kimdir jiddiy "botmisan?" deb so'rasa, bot yolg'on gapirmaydi.
 - **Buyruqlar.** `/holat` (holat), `/pauza` va `/davom` (avto-javobni to'xtatish va yoqish),
   `/profil` (bot sizga bo'lim-bo'lim savol beradi va profilni to'ldiradi; o'tkazish: "keyingisi", to'xtatish: "bo'ldi").
   Profildagi narsalarni bot sizga yozgan odamga aytishi mumkin, shuning uchun parol, karta, telefon raqami yozilmaydi.
@@ -185,6 +191,7 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `AUTO_REPLY` | `auto` | Avto-javob: `off`, `preview` (avval sizga ko'rsatadi) yoki `auto` |
 | `AUTO_REPLY_WAIT_SECONDS` | `60` | Javob tayyorlashdan oldin kutish (ketma-ket xabarlar birga o'qiladi) |
 | `OWNER_TAKEOVER_MINUTES` | `15` | O'zingiz yozsangiz, bot o'sha chatda necha daqiqa jim turadi |
+| `HUMAN_TYPING` | `true` | "Yozmoqda..." ko'rsatib, qatorlarni alohida xabar qilib yuborish |
 | `STYLE_SAMPLES` | `30` | Uslub uchun nechta o'z xabaringiz namuna olinadi |
 | `PRAYER_REMINDERS`, `PRAYER_LIST` | `true`, hammasi | Namoz eslatmalari va qaysi namozlar |
 | `PRAYER_REMIND_BEFORE_MINUTES` | `0` | Namozdan necha daqiqa oldin eslatilsin |

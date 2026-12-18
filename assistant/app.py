@@ -537,7 +537,7 @@ class Assistant(AutoReplyMixin):
             now=send_at.astimezone(self.s.tz) if send_at else datetime.now(self.s.tz),
             is_task=is_task,
             repeat_text=rec.describe(repeat, clock) if repeat else "",
-            style_samples=self.store.get_memory("style_samples"),
+            style_samples=self.style_text(),
         )
         qc = await self.claude.quality_check(
             message=composed["message"], task=intent["task"], due_label=due_label, chat_history=history
