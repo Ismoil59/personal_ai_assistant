@@ -116,6 +116,8 @@ class Settings:
     claude_bin: str | None = None
     claude_oauth_token: str | None = field(default=None, repr=False)
     claude_timeout: int = 180
+    # Telethon StringSession: serverda (Railway) kod kiritmasdan kirish uchun
+    telegram_session: str | None = field(default=None, repr=False)
     # Avto-javob: sizga shaxsiyda yozganlarga sizning nomingizdan javob
     auto_reply: str = "off"  # off | preview | auto
     auto_reply_wait_seconds: int = 60
@@ -173,6 +175,7 @@ def load_settings(env_file: str | None = None) -> Settings:
         api_hash=_required("TELEGRAM_API_HASH"),
         phone=_required("TELEGRAM_PHONE"),
         bot_token=(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip() or None,
+        telegram_session=(os.getenv("TELEGRAM_SESSION") or "").strip() or None,
         anthropic_api_key=None if claude_backend == "cli" else _required("ANTHROPIC_API_KEY"),
         claude_backend=claude_backend,
         claude_bin=(os.getenv("CLAUDE_BIN") or "").strip() or None,

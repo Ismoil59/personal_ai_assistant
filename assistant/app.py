@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from telethon import Button, TelegramClient, events, utils
 from telethon.tl.custom import Message
+from telethon.sessions import StringSession
 
 from . import files as filesmod
 from . import formatting as fmt
@@ -57,7 +58,8 @@ def _norm(text: str) -> str:
 class Assistant(AutoReplyMixin):
     def __init__(self, settings: Settings):
         self.s = settings
-        self.user = TelegramClient(settings.session_path, settings.api_id, settings.api_hash)
+        session = StringSession(settings.telegram_session) if settings.telegram_session else settings.session_path
+        self.user = TelegramClient(session, settings.api_id, settings.api_hash)
         self.bot = (
             TelegramClient(settings.bot_session_path, settings.api_id, settings.api_hash)
             if settings.bot_token
