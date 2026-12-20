@@ -150,3 +150,13 @@ def test_config_token_rules(monkeypatch, tmp_path):
     monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN")
     assert config._oauth_token() is None
     os.environ.pop("CLAUDE_BACKEND", None)
+
+
+def test_find_claude_ignores_missing_configured_path(monkeypatch, tmp_path):
+    from assistant import claude_cli
+    fake = tmp_path / "claude"
+    fake.write_text("#!/bin/sh\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert claude_cli.find_claude(r"C:\Users\user\.local\bin\claude.exe") == str(fake)
+    assert claude_cli.find_claude(str(fake)) == str(fake)
