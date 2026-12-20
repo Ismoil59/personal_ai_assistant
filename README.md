@@ -151,6 +151,19 @@ o'chsa, eslatmalar ham to'xtaydi.
 Docker'siz variant uchun `deploy/personal-assistant.service` (systemd) faylidan foydalaning:
 yo'llarni moslang, `/etc/systemd/system/` ga nusxalang va `sudo systemctl enable --now personal-assistant`.
 
+### 3-variant: Railway
+
+1. Kompyuteringizda bir marta kiring va sessiya satrini oling:
+   ```bash
+   python -m assistant.session_string
+   ```
+   Chiqqan satr akkauntingiz kaliti: hech kimga bermang, gitga qo'shmang.
+2. Railway'da repodan yangi servis yarating (Dockerfile o'zi topiladi).
+3. **Variables** bo'limiga `.env` dagi qiymatlarni kiriting, qo'shimcha `TELEGRAM_SESSION=<1-qadamdagi satr>`.
+   Serverda Claude Code CLI yo'q, shuning uchun `CLAUDE_BACKEND=api` va `ANTHROPIC_API_KEY` kerak.
+4. Birinchi deploy muvaffaqiyatli bo'lgach, servisga **Volume** qo'shing va uni `/app/data` ga ulang.
+   Busiz har deployda xotira, vazifalar va eslatmalar o'chib ketadi.
+
 ### Claude'ning o'zida ishlatsa bo'ladimi?
 
 Yo'q. Claude suhbati 24/7 ishlaydigan dastur emas: u Telegram'dagi yangi xabarlarni kutib tura olmaydi
