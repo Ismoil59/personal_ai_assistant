@@ -46,7 +46,12 @@ class CLIAuthError(CLIError):
 
 def find_claude(configured: str | None = None) -> str | None:
     if configured:
-        return configured
+        # Masalan kompyuterdagi .env serverga ko'chirilganda Windows yo'li qolib ketadi:
+        # mavjud bo'lmasa, e'tiborsiz qoldirib, o'zimiz qidiramiz.
+        found = shutil.which(configured)
+        if found or Path(configured).is_file():
+            return found or configured
+        log.warning("CLAUDE_BIN=%s topilmadi, `claude` ni o'zim qidiraman", configured)
     found = shutil.which("claude")
     if found:
         return found
@@ -123,6 +128,7 @@ class ClaudeCLI:
         self.timeout = timeout
         self._token = oauth_token
         self._sem = asyncio.Semaphore(max_parallel)
+        log.info("Claude CLI: %s", self.claude_bin or "topilmadi")
 
     def __repr__(self) -> str:  # token logga tushmasin
         return f"ClaudeCLI(bin={self.claude_bin!r}, model={self.model!r}, effort={self.effort!r})"
