@@ -97,7 +97,7 @@ class Settings:
     elevenlabs_stt_language: str | None = "uz"
     elevenlabs_stt_second_model: str | None = "scribe_v2"
     share_chat_names: bool = True
-    auto_send_minutes: int = 5  # 0 = tasdiqsiz hech qachon yuborilmaydi
+    auto_send_minutes: int = 1  # 0 = tasdiqsiz hech qachon yuborilmaydi
     track_completion: bool = True
     weekly_report_day: int = 1  # 1 = dushanba ... 7 = yakshanba, 0 = yuborilmaydi
     weekly_report_time: time = time(9, 0)
@@ -121,6 +121,7 @@ class Settings:
     auto_reply_wait_seconds: int = 60
     owner_takeover_minutes: int = 15
     style_samples_count: int = 30
+    human_typing: bool = True  # "yozmoqda..." va qatorlarni alohida xabar qilib yuborish
     # Namoz vaqtlari (Toshkent) va Ramazon
     prayer_reminders: bool = True
     prayer_list: tuple[str, ...] = ("bomdod", "peshin", "asr", "shom", "xufton")
@@ -151,11 +152,12 @@ def load_settings(env_file: str | None = None) -> Settings:
     load_dotenv(env_file)
     data_dir = Path(os.getenv("DATA_DIR") or "./data")
     data_dir.mkdir(parents=True, exist_ok=True)
-    send_policy = (os.getenv("SEND_POLICY") or "confirm").strip().lower()
+    send_policy = (os.getenv("SEND_POLICY") or "auto").strip().lower()
     if send_policy not in {"confirm", "auto"}:
         raise SystemExit("SEND_POLICY faqat 'confirm' yoki 'auto' bo'lishi mumkin")
     icloud = [(os.getenv(k) or "").strip() for k in ("ICLOUD_EMAIL", "ICLOUD_APP_PASSWORD")]
-    if icloud[0].lower() == "off":
+    # Kalendar hozircha o'chiq: faqat CALENDAR=on bo'lsa ulanadi
+    if icloud[0].lower() == "off" or not _bool("CALENDAR", False):
         icloud = ["", ""]
     stt_second = (os.getenv("ELEVENLABS_STT_SECOND_MODEL") or "scribe_v2").strip().lower()
     stt_lang = (os.getenv("ELEVENLABS_STT_LANGUAGE") or "uz").strip().lower()
@@ -202,15 +204,16 @@ def load_settings(env_file: str | None = None) -> Settings:
         icloud_calendar=(os.getenv("ICLOUD_CALENDAR") or "Yordamchi").strip(),
         context_max_messages=int(os.getenv("CONTEXT_MAX_MESSAGES") or 1000),
         transcribe_chat_voice=_bool("TRANSCRIBE_CHAT_VOICE", True),
-        auto_send_minutes=int((os.getenv("AUTO_SEND_MINUTES") or "5").strip()),
+        auto_send_minutes=int((os.getenv("AUTO_SEND_MINUTES") or "1").strip()),
         backfill_limit=int(os.getenv("BACKFILL_LIMIT") or 300),
         backfill_voice_limit=int(os.getenv("BACKFILL_VOICE_LIMIT") or 30),
         profile_update_every=int(os.getenv("PROFILE_UPDATE_EVERY") or 20),
         max_files_per_summary=int(os.getenv("MAX_FILES_PER_SUMMARY") or 5),
-        auto_reply=_choice("AUTO_REPLY", "preview", {"off", "preview", "auto"}),
+        auto_reply=_choice("AUTO_REPLY", "auto", {"off", "preview", "auto"}),
         auto_reply_wait_seconds=max(0, int(os.getenv("AUTO_REPLY_WAIT_SECONDS") or 60)),
         owner_takeover_minutes=max(0, int(os.getenv("OWNER_TAKEOVER_MINUTES") or 15)),
         style_samples_count=max(0, int(os.getenv("STYLE_SAMPLES") or 30)),
+        human_typing=_bool("HUMAN_TYPING", True),
         prayer_reminders=_bool("PRAYER_REMINDERS", True),
         prayer_list=_prayer_list(),
         prayer_remind_before=int(os.getenv("PRAYER_REMIND_BEFORE_MINUTES") or 0),
