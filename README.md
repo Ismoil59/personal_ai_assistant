@@ -159,9 +159,16 @@ yo'llarni moslang, `/etc/systemd/system/` ga nusxalang va `sudo systemctl enable
    ```
    Chiqqan satr akkauntingiz kaliti: hech kimga bermang, gitga qo'shmang.
 2. Railway'da repodan yangi servis yarating (Dockerfile o'zi topiladi).
-3. **Variables** bo'limiga `.env` dagi qiymatlarni kiriting, qo'shimcha `TELEGRAM_SESSION=<1-qadamdagi satr>`.
-   Serverda Claude Code CLI yo'q, shuning uchun `CLAUDE_BACKEND=api` va `ANTHROPIC_API_KEY` kerak.
-4. Birinchi deploy muvaffaqiyatli bo'lgach, servisga **Volume** qo'shing va uni `/app/data` ga ulang.
+3. Claude obunasi (CLI) uchun token oling. Kompyuteringizda PowerShell'da:
+   ```powershell
+   & "$env:USERPROFILE\.local\bin\claude.exe" setup-token
+   ```
+   Brauzerda ruxsat bergach, terminalda `sk-ant-oat01-...` bilan boshlanuvchi token chiqadi.
+   Docker obrazida Claude Code CLI o'rnatilgan, server shu token bilan kiradi.
+4. **Variables** bo'limiga `.env` dagi qiymatlarni kiriting, qo'shimcha:
+   `TELEGRAM_SESSION=<1-qadamdagi satr>`, `CLAUDE_BACKEND=cli`, `CLAUDE_CODE_OAUTH_TOKEN=<3-qadamdagi token>`.
+   (API kaliti bilan ishlatmoqchi bo'lsangiz: `CLAUDE_BACKEND=api` va `ANTHROPIC_API_KEY`.)
+5. Birinchi deploy muvaffaqiyatli bo'lgach, servisga **Volume** qo'shing va uni `/app/data` ga ulang.
    Busiz har deployda xotira, vazifalar va eslatmalar o'chib ketadi.
 
 ### Claude'ning o'zida ishlatsa bo'ladimi?
