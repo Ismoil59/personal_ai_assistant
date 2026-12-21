@@ -159,7 +159,9 @@ class Assistant(AutoReplyMixin):
         asyncio.create_task(self.backfill_memory())
         asyncio.create_task(self._style_samples_safe())
         self.scheduler.add_job(self._style_samples_safe, "interval", hours=24)
-        await self.notify("Yordamchi ishga tushdi. Vazifa yoki savolingizni matn yoki ovozli xabar bilan yuboring.")
+        # Button.clear(): eski botdan qolgan pastki tugmalar (reply keyboard) olib tashlanadi
+        await self.notify("Yordamchi ishga tushdi. Vazifa yoki savolingizni matn yoki ovozli xabar bilan yuboring.",
+                          buttons=Button.clear())
 
     async def run_forever(self) -> None:
         await self.start()
@@ -188,7 +190,7 @@ class Assistant(AutoReplyMixin):
     async def _on_bot_message(self, event: events.NewMessage.Event) -> None:
         if event.raw_text and event.raw_text.strip() == "/start":
             await event.reply("Salom! Men sizning yordamchingizman. Vazifa yoki savolingizni yuboring.\n\n"
-                              "Buyruqlar: /holat, /pauza, /davom, /profil")
+                              "Buyruqlar: /holat, /pauza, /davom, /profil", buttons=Button.clear())
             return
         await self._handle_owner_message(event.message)
 
