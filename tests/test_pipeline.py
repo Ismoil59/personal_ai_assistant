@@ -232,3 +232,15 @@ def test_auto_sends_after_a_minute_without_confirmation_and_shows_copy(tmp_path)
     assert (42, "Tuzatilgan matn") in a.user.sent
     copy = [t for p, t in a.user.sent if p == "me"][-1]
     assert "Yuborildi" in copy and "Tuzatilgan matn" in copy
+
+
+def test_start_clears_old_reply_keyboard(tmp_path):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from telethon.tl.types import ReplyKeyboardHide
+
+    a = make(tmp_path)
+    event = SimpleNamespace(raw_text="/start", reply=AsyncMock())
+    asyncio.run(a._on_bot_message(event))
+    markup = event.reply.call_args.kwargs["buttons"]
+    assert isinstance(markup, ReplyKeyboardHide)
