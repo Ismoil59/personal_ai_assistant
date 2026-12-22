@@ -59,7 +59,8 @@ u nima qilish kerakligini tushunadi va bajaradi:
 - **Savollarga javob.** Oddiy savollarga Claude javob beradi.
 - **Shaxsiy eslatmalar.** "Ertaga soat 10 da bankka borishimni eslat".
 - **Instagram.** Botga rasm yoki video yuborib, ostiga "story" yoki "post: matn" deb yozasiz. Bot akkaunt va matnni
-  ko'rsatib so'raydi, faqat "ha" deganingizdan keyin joylaydi (sozlash pastda).
+  ko'rsatib so'raydi, faqat "ha" deganingizdan keyin joylaydi (sozlash pastda). Videoni avval montaj qiladi: jim joylarni
+  kesadi, 9:16 vertikal qiladi va tekshirishingiz uchun yuboradi. "ha" = hozir, "ha, ertaga 18:00" = o'sha vaqtda.
 - **Holatni o'zgartirish.** "#5 bajarildi", "#7 ni bekor qil", "bugungi vazifalar", "ertangi vazifalar".
 
 ## Qanday ishlaydi
@@ -186,7 +187,8 @@ yo'llarni moslang, `/etc/systemd/system/` ga nusxalang va `sudo systemctl enable
 
 `IG...` tokeni 60 kun yashaydi, bot uni har hafta o'zi yangilaydi va `/app/data` dagi bazada saqlaydi (Volume shart).
 `EAA...` tokenini bot yangilamaydi: muddati uni olayotganda tanlanadi, tugasa yangisini qo'yasiz.
-Post videosi Reels bo'lib chiqadi (3 soniyadan 15 daqiqagacha), story videosi 3-60 soniya. Rasm nisbati Instagramga mos
+Montaj uchun `ffmpeg` kerak (Docker obrazida bor); topilmasa, video asl holida joylanadi. Yuboriladigan video 20 daqiqa va
+500 MB gacha. Montajdan keyin post videosi 3 soniyadan 15 daqiqagacha (Reels bo'lib chiqadi), story videosi 3-60 soniya. Rasm nisbati Instagramga mos
 kelmasa, qirqilmaydi: chetlari xira fon bilan to'ldiriladi. Bir nechta rasmli post (karusel) hozircha yo'q.
 
 ### Claude'ning o'zida ishlatsa bo'ladimi?

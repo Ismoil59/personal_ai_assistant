@@ -232,7 +232,11 @@ class Assistant(InstagramMixin, AutoReplyMixin):
         elif action == "igpost":
             await self.choose_instagram(draft_id, "post")
         elif action == "igsend":
+            await self.approve_instagram(draft_id)
+        elif action == "ignow":
             await self.publish_instagram(draft_id)
+        elif action == "igraw":
+            await self.use_original_video(draft_id)
         elif action == "igcancel":
             await self.cancel_instagram(draft_id)
         elif action == "stoprec":
@@ -346,7 +350,7 @@ class Assistant(InstagramMixin, AutoReplyMixin):
                 lines.append(f"Xabar {i} ({label}, {'oddiy xabar' if p.get('kind') == 'message' else 'vazifa'}). "
                              f"Kimga: {p['recipient']['name']}. Mazmuni: {p['task']}. Muddat: {due}. "
                              f"Yuborish vaqti: {when}. Matni: {p['message']}")
-        return "\n".join(lines[-10:])
+        return "\n".join(lines[-10:] + self._instagram_pending_text())
 
     def _drop_rejected_draft(self, text: str) -> str:
         """"Yo'q, Abdullohga ayt ..." — eski qoralama bekor bo'ladi, qolgani yangi buyruq."""
@@ -397,7 +401,13 @@ class Assistant(InstagramMixin, AutoReplyMixin):
         action = intent["action"]
         draft_id = intent.get("draft_id") or 0
         if action == "cancel_draft":
-            await self.cancel_draft(draft_id)
+            if self._ig_draft(draft_id, "instagram", "ig_scheduled"):
+                await self.cancel_instagram(draft_id)
+            else:
+                await self.cancel_draft(draft_id)
+            return
+        if action == "schedule_instagram":
+            await self.schedule_instagram(draft_id, self._send_at(intent) if intent.get("send_time") else None)
             return
         if action in {"assign_task", "send_message"} and draft_id:
             found = self.store.get_draft(draft_id)

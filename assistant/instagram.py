@@ -8,6 +8,7 @@ import re
 import secrets
 import shutil
 import threading
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -67,6 +68,51 @@ def parse_request(text: str, loose: bool = False) -> tuple[str, str] | None:
     kind = "post" if m["kind"].lower() in {"post", "пост"} else "story"
     rest = text[m.start("rest"):m.end("rest")] if m["rest"] else ""
     return kind, rest.strip()
+
+
+_WHEN = (r"(?:(?P<day>bugun|ertaga|indinga|(?P<d>\d{1,2})[./](?P<m>\d{1,2})(?:[./](?P<y>\d{4}))?)\s*,?\s+)?"
+         r"(?:soat\s+)?(?P<hh>\d{1,2}):(?P<mm>\d{2})(?:\s*(?:da|ga))?")
+_ACT = r"(?:\s+(?:joyla|yukla|qo'y|chiqar)\w*)?\s*[.!]?\s*"
+_WHEN_ONLY = re.compile(rf"\s*{_WHEN}{_ACT}", re.I)
+_WHEN_CAPTION = re.compile(rf"\s*{_WHEN}\s*[:\n]\s*(?P<rest>.*)", re.I | re.S)
+_NOW = re.compile(rf"\s*hozir(?:oq)?{_ACT}", re.I)
+
+
+def is_now(text: str) -> bool:
+    return bool(_NOW.fullmatch(re.sub(r"[ʻʼ‘’`]", "'", text)))
+
+
+def parse_when(text: str, now: datetime) -> datetime | None:
+    """"18:00", "ertaga 9:00 da", "25.12 18:00" -> vaqt. Aniq soat aytilmagan bo'lsa None (uni Claude tushunadi)."""
+    m = _WHEN_ONLY.fullmatch(re.sub(r"[ʻʼ‘’`]", "'", text))
+    return _when(m, now) if m else None
+
+
+def split_when(rest: str, now: datetime) -> tuple[datetime | None, str]:
+    """"ertaga 18:00: Yangi mahsulot" -> (vaqt, "Yangi mahsulot"). Vaqt bo'lmasa (None, rest)."""
+    at = parse_when(rest, now)
+    if at:
+        return at, ""
+    m = _WHEN_CAPTION.fullmatch(rest)
+    at = _when(m, now) if m else None
+    return (at, m["rest"].strip()) if at else (None, rest)
+
+
+def _when(m: re.Match, now: datetime) -> datetime | None:
+    try:
+        at = now.replace(hour=int(m["hh"]), minute=int(m["mm"]), second=0, microsecond=0)
+        day = (m["day"] or "").lower()
+        if m["d"]:
+            at = at.replace(year=int(m["y"] or now.year), month=int(m["m"]), day=int(m["d"]))
+            if not m["y"] and at.date() < now.date():
+                at = at.replace(year=now.year + 1)
+        elif day in {"ertaga", "indinga"}:
+            at += timedelta(days=1 if day == "ertaga" else 2)
+        elif not day and at <= now:
+            at += timedelta(days=1)  # "9:00" kechqurun aytilsa, ertangi 9:00
+        return at
+    except ValueError:
+        return None
 
 
 def parse_caption(text: str) -> str | None:
