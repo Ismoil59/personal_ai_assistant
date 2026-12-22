@@ -10,6 +10,7 @@ _PATTERNS = [
     re.compile(r"\b\d{6,12}:[A-Za-z0-9_\-]{30,}\b"),  # Telegram bot tokeni
     re.compile(r"AIza[0-9A-Za-z_\-]{30,}"),  # Google / Gemini
     re.compile(r"\bIG[A-Za-z0-9_\-]{60,}"),  # Instagram
+    re.compile(r"\bEAA[A-Za-z0-9_\-]{40,}"),  # Facebook / Unified Login
     re.compile(r"\bAQ\.[A-Za-z0-9_\-]{20,}"),
 ]
 _known: set[str] = set()

@@ -175,14 +175,17 @@ yo'llarni moslang, `/etc/systemd/system/` ga nusxalang va `sudo systemctl enable
 
 ### Instagramni ulash
 
-1. Meta ilovasida `instagram_business_basic` va `instagram_business_content_publish` ruxsatli token oling.
+1. Meta ilovasida post joylash ruxsati bor token oling. Ikkala tur ham ishlaydi: **Unified login** (`EAA...`,
+   ruxsatlar `instagram_basic`, `instagram_content_publish`) va **Instagram login** (`IG...`, ruxsatlar
+   `instagram_business_basic`, `instagram_business_content_publish`).
    Akkaunt Business yoki Creator turida bo'lishi kerak.
 2. Railway'da servis → **Variables** → `INSTAGRAM_ACCESS_TOKEN`.
 3. Servis → **Settings → Networking → Generate Domain** (port so'ralsa `8080`). Meta faylni havoladan oladi, shuning
    uchun ochiq manzil kerak. U yerda faqat joylanayotgan fayl, faqat joylash paytida va tasodifiy manzilda ochiladi.
 4. Servisni qayta deploy qiling.
 
-Token 60 kun yashaydi, bot uni har hafta o'zi yangilaydi va `/app/data` dagi bazada saqlaydi (Volume shart).
+`IG...` tokeni 60 kun yashaydi, bot uni har hafta o'zi yangilaydi va `/app/data` dagi bazada saqlaydi (Volume shart).
+`EAA...` tokenini bot yangilamaydi: muddati uni olayotganda tanlanadi, tugasa yangisini qo'yasiz.
 Post videosi Reels bo'lib chiqadi (3 soniyadan 15 daqiqagacha), story videosi 3-60 soniya. Rasm nisbati Instagramga mos
 kelmasa, qirqilmaydi: chetlari xira fon bilan to'ldiriladi. Bir nechta rasmli post (karusel) hozircha yo'q.
 
@@ -234,6 +237,7 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `SAHARLIK_REMIND_BEFORE_MINUTES`, `IFTORLIK_REMIND_BEFORE_MINUTES` | `30`, `10` | Saharlik tugashidan va iftorlikdan necha daqiqa oldin |
 | `RAMADAN_START` | bo'sh | Ramazon boshlanish sanasi (rasmiy), masalan `2027-02-08` |
 | `INSTAGRAM_ACCESS_TOKEN` | bo'sh | Instagramga post va story joylash tokeni; bo'sh = o'chiq |
+| `INSTAGRAM_USERNAME` | bo'sh | Tokenda bir nechta Instagram akkaunt bo'lsa, qaysi biriga joylansin |
 | `PUBLIC_BASE_URL`, `PORT` | avtomatik, `8080` | Instagram faylni oladigan ochiq manzil (Railway domeni o'zi aniqlanadi) va port |
 | `MAX_FILES_PER_SUMMARY` | `5` | Fayl agenti bir so'rovda ko'pi bilan nechta fayl o'qisin |
 

@@ -34,7 +34,7 @@ class InstagramMixin:
     def _init_instagram(self) -> None:
         if not self.s.instagram_token:
             return
-        self.instagram = ig.InstagramClient(self._stored_token())
+        self.instagram = ig.InstagramClient(self._stored_token(), username=self.s.instagram_username)
         self.ig_server = ig.MediaServer(self.s.media_port)
 
     def _start_instagram(self) -> None:
@@ -64,6 +64,8 @@ class InstagramMixin:
         return token
 
     async def instagram_token_tick(self) -> None:
+        if self.instagram.unified:
+            return  # bunday tokenni ig_refresh_token bilan yangilab bo'lmaydi
         state = self._token_state()
         age = datetime.now(UTC) - datetime.fromisoformat(state["since"])
         # Yangi token 24 soatdan keyin yangilanadi, chunki uning qachon olingani noma'lum

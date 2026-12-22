@@ -1,4 +1,4 @@
-"""Instagram API (Instagram Login) orqali post va story joylash."""
+"""Instagram API orqali post va story joylash (Instagram Login va Unified Login tokenlari bilan)."""
 from __future__ import annotations
 
 import asyncio
@@ -15,8 +15,9 @@ import httpx
 
 log = logging.getLogger(__name__)
 
-HOST = "https://graph.instagram.com"
-API = f"{HOST}/v26.0"
+VERSION = "v26.0"
+INSTAGRAM_HOST = "https://graph.instagram.com"  # Instagram Login tokeni (IG...)
+FACEBOOK_HOST = "https://graph.facebook.com"  # Unified yoki Facebook Login tokeni (EAA...)
 
 MAX_CAPTION = 2200
 MAX_IMAGE_BYTES = 50 * 1024 * 1024  # asl rasm; Instagramga kichraytirilgan JPEG ketadi
@@ -37,6 +38,12 @@ class InstagramError(RuntimeError):
     @property
     def token_invalid(self) -> bool:
         return self.code == 190
+
+
+def clean_token(raw: str) -> str:
+    """Nusxalashda qo'shilib qolgan qo'shtirnoq, bo'sh joy va "Bearer" so'zini olib tashlaydi."""
+    token = re.sub(r"[\s\"'“”‘’]", "", raw)
+    return re.sub(r"^Bearer:?", "", token, flags=re.I)
 
 
 # ---------------------------------------------------------------- buyruqni tushunish
@@ -193,10 +200,25 @@ class InstagramClient:
     # Video tayyor bo'lishini kutish: jami taxminan 10 daqiqa
     POLL_DELAYS = (2, 3, 5, 10, 10) + (30,) * 19
 
-    def __init__(self, token: str, http: httpx.AsyncClient | None = None):
+    def __init__(self, token: str, http: httpx.AsyncClient | None = None, username: str | None = None):
         self.token = token
+        self.username = (username or "").strip().lstrip("@").lower()  # tokenda bir nechta akkaunt bo'lsa kerak
         self.http = http or httpx.AsyncClient(timeout=60)
         self._account: tuple[str, str] | None = None
+
+    @property
+    def unified(self) -> bool:
+        """Unified/Facebook Login tokeni: boshqa host, akkaunt boshqacha topiladi, haftalik yangilash yo'q."""
+        return self.token.startswith("EAA")
+
+    @property
+    def api(self) -> str:
+        return f"{FACEBOOK_HOST if self.unified else INSTAGRAM_HOST}/{VERSION}"
+
+    def _check_token(self) -> None:
+        if not self.token.startswith(("IG", "EAA")):
+            raise InstagramError("INSTAGRAM_ACCESS_TOKEN tokenga o'xshamaydi: token IG yoki EAA bilan boshlanadi. "
+                                 "App Secret yoki App ID emas, Generate token bergan qiymatni qo'ying.")
 
     async def _request(self, method: str, url: str, **kw) -> dict:
         try:
@@ -217,23 +239,59 @@ class InstagramClient:
         if err or r.status_code >= 400:
             err = err if isinstance(err, dict) else {}
             code = err.get("code") or 0
+            detail = str(err.get("error_user_msg") or err.get("message") or f"xato {r.status_code}")[:300]
+            log.warning("Instagram xatosi: status=%s code=%s subcode=%s %s", r.status_code, code,
+                        err.get("error_subcode"), detail)
             if code == 190:
-                raise InstagramError("Instagram tokeni yaroqsiz yoki muddati tugagan. Meta sahifasida yangi token olib, "
-                                     "Railway'dagi INSTAGRAM_ACCESS_TOKEN ni almashtiring.", code=code)
-            detail = err.get("error_user_msg") or err.get("message") or f"xato {r.status_code}"
+                raise InstagramError("Instagram tokenni qabul qilmadi. Meta sahifasida yangi token olib, Railway'dagi "
+                                     f"INSTAGRAM_ACCESS_TOKEN ni almashtiring.\nMeta javobi: {detail}", code=code)
+            if code == 10 or 200 <= code < 300:
+                raise InstagramError("Tokenda post joylash ruxsati yo'q (content_publish). Ruxsatni qo'shib, yangi "
+                                     f"token oling.\nMeta javobi: {detail}", code=code)
             raise InstagramError(f"Instagram rad etdi: {detail}", code=code)
         return data
 
     async def account(self) -> tuple[str, str]:
         """(akkaunt id, username)."""
+        if not self._account and self.unified:
+            self._account = await self._unified_account()
         if not self._account:
-            data = await self._request("GET", f"{API}/me", params={"fields": "user_id,username"})
+            self._check_token()
+            data = await self._request("GET", f"{self.api}/me", params={"fields": "user_id,username"})
             if isinstance(data.get("data"), list) and data["data"]:
                 data = data["data"][0]
             if not data.get("user_id"):
                 raise InstagramError("Instagram akkaunti aniqlanmadi. Token qaysi akkauntga olinganini tekshiring.")
             self._account = str(data["user_id"]), data.get("username") or "?"
         return self._account
+
+    async def _unified_account(self) -> tuple[str, str]:
+        """Unified Login'da /me Instagram akkaunti emas, tizim foydalanuvchisi: akkaunt alohida so'raladi."""
+        found: dict[str, str] = {}
+        try:
+            data = await self._request("GET", f"{self.api}/me/assigned_instagram_accounts",
+                                       params={"fields": "id,username", "limit": 50})
+            found = {str(x["id"]): x.get("username") or "?" for x in data.get("data") or []}
+        except InstagramError as e:
+            if e.code != 100:  # 100: oddiy Facebook tokenida bunday bo'lim yo'q
+                raise
+        if not found:  # Facebook sahifasiga ulangan akkaunt
+            data = await self._request("GET", f"{self.api}/me/accounts",
+                                       params={"fields": "instagram_business_account{id,username}", "limit": 50})
+            linked = [x["instagram_business_account"] for x in data.get("data") or []
+                      if x.get("instagram_business_account")]
+            found = {str(x["id"]): x.get("username") or "?" for x in linked}
+        if self.username:
+            found = {i: name for i, name in found.items() if name.lower() == self.username}
+        if not found:
+            who = f"@{self.username}" if self.username else "Instagram akkaunti"
+            raise InstagramError(f"Bu tokenga {who} biriktirilmagan. Meta sahifasida token olayotganda "
+                                 "Instagram akkauntini tanlang.")
+        if len(found) > 1:
+            names = ", ".join(f"@{n}" for n in found.values())
+            raise InstagramError(f"Tokenda bir nechta akkaunt bor: {names}. Keraklisini Railway'da "
+                                 "INSTAGRAM_USERNAME ga yozing.")
+        return next(iter(found.items()))
 
     async def check_reachable(self, url: str, size: int) -> None:
         """Fayl havolasi tashqaridan ochilishini Meta'dan oldin o'zimiz tekshiramiz."""
@@ -257,12 +315,12 @@ class InstagramClient:
                 body["media_type"] = "REELS"
             if caption:
                 body["caption"] = caption
-        container = (await self._request("POST", f"{API}/{user_id}/media", json=body)).get("id")
+        container = (await self._request("POST", f"{self.api}/{user_id}/media", json=body)).get("id")
         if not container:
             raise InstagramError("Instagram faylni qabul qilmadi.")
         await self._wait_ready(container)
         try:
-            r = await self.http.post(f"{API}/{user_id}/media_publish", json={"creation_id": container},
+            r = await self.http.post(f"{self.api}/{user_id}/media_publish", json={"creation_id": container},
                                      headers={"Authorization": f"Bearer {self.token}"})
         except httpx.HTTPError as e:
             raise InstagramError("Joylash so'roviga javob kelmadi.", maybe_published=True) from e
@@ -270,14 +328,14 @@ class InstagramClient:
             raise InstagramError(f"Joylash paytida Instagram xato qaytardi ({r.status_code}).", maybe_published=True)
         media_id = self._parse(r).get("id")
         try:
-            return (await self._request("GET", f"{API}/{media_id}", params={"fields": "permalink"})).get("permalink")
+            return (await self._request("GET", f"{self.api}/{media_id}", params={"fields": "permalink"})).get("permalink")
         except InstagramError as e:
             log.warning("Instagram havolasi olinmadi: %s", e)
             return None
 
     async def _wait_ready(self, container: str) -> None:
         for delay in self.POLL_DELAYS:
-            data = await self._request("GET", f"{API}/{container}", params={"fields": "status_code,status"})
+            data = await self._request("GET", f"{self.api}/{container}", params={"fields": "status_code,status"})
             status = data.get("status_code")
             if status == "FINISHED":
                 return
@@ -288,7 +346,7 @@ class InstagramClient:
 
     async def refresh_token(self) -> str:
         """60 kunlik yangi token (eskisi kamida 24 soatlik va hali yaroqli bo'lishi kerak)."""
-        data = await self._request("GET", f"{HOST}/refresh_access_token",
+        data = await self._request("GET", f"{INSTAGRAM_HOST}/refresh_access_token",
                                    params={"grant_type": "ig_refresh_token", "access_token": self.token})
         token = data.get("access_token")
         if not token:
