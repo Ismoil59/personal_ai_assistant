@@ -53,7 +53,7 @@ _KIND = (r"(?:(?:instagram|insta|инстаграм)\w*\s+)?"
 _VERB = r"(?:\s+(?:qil|qiling|joyla|joylang|joylab\s+ber|qo'y|qo'ying|qo'yib\s+ber|chiqar|yubor|uchun))*"
 _COMMAND = re.compile(rf"\s*{_KIND}{_VERB}\s*(?:$|[:\n.,—–-]\s*(?P<rest>.*))", re.I | re.S)
 _LOOSE = re.compile(rf"\s*{_KIND}\s+(?P<rest>.*)", re.I | re.S)
-_CAPTION = re.compile(r"\s*(?:matn|caption|текст)\s*:\s*(?P<rest>.*)", re.I | re.S)
+_CAPTION = re.compile(r"\s*(?:izoh|matn|caption|текст)\s*:\s*(?P<rest>.*)", re.I | re.S)
 
 
 def parse_request(text: str, loose: bool = False) -> tuple[str, str] | None:

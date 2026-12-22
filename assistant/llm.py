@@ -1,6 +1,7 @@
 """Claude bilan ishlash: buyruqni tushunish, xabar yozish, sifat nazorati, savollarga javob."""
 from __future__ import annotations
 
+import base64
 import json
 import logging
 from datetime import datetime
@@ -8,7 +9,7 @@ from typing import Any
 
 import anthropic
 
-from . import prompts
+from . import director, prompts
 from .claude_cli import ClaudeCLI, CLIError, CLILimitError
 
 log = logging.getLogger(__name__)
@@ -32,6 +33,8 @@ COMMAND_SCHEMA: dict[str, Any] = {
                 "cancel_recurring", # takrorlanuvchini to'xtatish
                 "cancel_draft",     # yuborilmagan/rejalashtirilgan xabarni to'xtatish
                 "schedule_instagram",  # tayyor rasm/videoni Instagramga aytilgan vaqtda joylash
+                "edit_instagram",   # Instagram videosini boshqacha montaj qilish
+                "caption_instagram",  # Instagram post izohini o'zgartirish
                 "personal_task",    # egasining o'ziga eslatma / vazifa
                 "list_tasks",       # vazifalar ro'yxati (bugun/ertaga/hammasi)
                 "worker_history",   # ishchiga oxirgi berilgan vazifalar
@@ -204,7 +207,10 @@ SUHBAT KONTEKSTI: egasi bilan oldingi suhbat beriladi. Yangi xabarni o'sha suhba
 - Yuborilmagan yoki rejalashtirilgan xabarni to'xtatsa -> cancel_draft, draft_id = raqami.
 - INSTAGRAM: ro'yxatda "Instagram N" bo'lsa va egasi uni qachon joylashni aytsa yoki vaqtini o'zgartirsa ("ha, kechqurun 7 da",
   "ertaga ertalab 9 da yukla") -> schedule_instagram, draft_id=N, send_date va send_time. Vaqt aytilmasa send_time bo'sh.
-  Uni to'xtatsa -> cancel_draft, draft_id=N. Ro'yxatda "Instagram N" bo'lmasa, schedule_instagram ishlatmang.
+  Videoni boshqacha montaj qilishni so'rasa ("musiqasini olib tashla", "qisqaroq qil", "subtitrsiz") -> edit_instagram,
+  draft_id=N, task ga istagini to'liq yozing. Post izohini o'zgartirishni so'rasa ("izohni qisqartir", "izohga narxini qo'sh:
+  50 ming") -> caption_instagram, draft_id=N, task ga istagini yozing. Uni to'xtatsa -> cancel_draft, draft_id=N. Ro'yxatda "Instagram N" bo'lmasa, bu uchta
+  Instagram action'ini ishlatmang.
 - Egasi avval berilgan vazifani o'zgartirsa -> assign_task (o'zi uchun bo'lsa personal_task), replaces_task_id=raqami.
 - Yangi, alohida topshiriq bo'lsa draft_id=0 va replaces_task_id=0.
 - "Mana shu guruh", "shu odam" oldingi gaplarda aytilgan guruh yoki odam. Oldingi suhbatdan topilsa, qayta so'ramang.
@@ -378,9 +384,10 @@ class Claude:
         self.model = model
         self.effort = effort
 
-    async def _call_cli(self, system: str, user: Content, schema: dict[str, Any] | None) -> str:
+    async def _call_cli(self, system: str, user: Content, schema: dict[str, Any] | None,
+                        timeout: int | None = None) -> str:
         try:
-            result = await self.cli.call(system, user, schema)
+            result = await self.cli.call(system, user, schema, **({"timeout": timeout} if timeout else {}))
         except CLILimitError as e:
             raise ClaudeLimitError(str(e)) from e
         except CLIError as e:
@@ -395,9 +402,10 @@ class Claude:
         user: Content,
         schema: dict[str, Any] | None = None,
         max_tokens: int = 4000,
+        timeout: int | None = None,
     ) -> str:
         if self.cli is not None:
-            return await self._call_cli(system, user, schema)
+            return await self._call_cli(system, user, schema, timeout)
         output_config: dict[str, Any] = {"effort": self.effort}
         if schema is not None:
             output_config["format"] = {"type": "json_schema", "schema": schema}
@@ -436,8 +444,9 @@ class Claude:
             raise ClaudeError("Claude bo'sh javob qaytardi.")
         return text
 
-    async def _json(self, system: str, user: str, schema: dict[str, Any], max_tokens: int = 4000) -> dict:
-        text = await self._call(system, user, schema, max_tokens)
+    async def _json(self, system: str, user: Content, schema: dict[str, Any], max_tokens: int = 4000,
+                    timeout: int | None = None) -> dict:
+        text = await self._call(system, user, schema, max_tokens, timeout)
         try:
             return json.loads(text)
         except json.JSONDecodeError as e:
@@ -508,6 +517,20 @@ class Claude:
         user = (f"Ochiq vazifalar:\n{tasks}\n\nOldingi suhbat:\n{context or '(yo`q)'}\n\n"
                 f"Ishchining yangi xabarlari:\n<<<\n{new_messages}\n>>>")
         return (await self._json(DONE_SYSTEM, user, DONE_SCHEMA, 2000))["completed"]
+
+    # ------------------------------------------------------------------ Instagram
+    async def plan_montage(self, content: list[dict[str, Any]]) -> dict:
+        return await self._json(director.DIRECTOR_SYSTEM, content, director.PLAN_SCHEMA, 16000, timeout=600)
+
+    async def photo_caption(self, jpeg: bytes) -> str:
+        image = {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                             "data": base64.b64encode(jpeg).decode()}}
+        return (await self._call(director.PHOTO_CAPTION_SYSTEM, [image, {"type": "text", "text": "Shu rasmga izoh yozing."}],
+                                 None, 3000)).strip()
+
+    async def rewrite_caption(self, caption: str, wish: str) -> str:
+        user = f"Hozirgi izoh:\n<<<\n{caption or '(yo`q)'}\n>>>\n\nEgasining istagi: {wish}\n\nIzohni shunga qarab qayta yozing."
+        return (await self._call(director.REWRITE_CAPTION_SYSTEM, user, None, 3000)).strip()
 
     async def morning_advice(self, *, tasks: str, now: datetime) -> dict:
         user = f"Joriy vaqt: {now.strftime('%Y-%m-%d %H:%M')} ({now.strftime('%A')})\n\nOchiq vazifalar:\n{tasks}"

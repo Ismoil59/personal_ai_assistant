@@ -239,6 +239,8 @@ class Assistant(InstagramMixin, MorningMixin, AutoReplyMixin):
             await self.approve_instagram(draft_id)
         elif action == "ignow":
             await self.publish_instagram(draft_id)
+        elif action == "igredo":
+            await self.reedit_instagram(draft_id, "Avvalgisidan sezilarli boshqacha variant qiling.")
         elif action == "igraw":
             await self.use_original_video(draft_id)
         elif action == "igcancel":
@@ -422,6 +424,12 @@ class Assistant(InstagramMixin, MorningMixin, AutoReplyMixin):
                 await self.cancel_instagram(draft_id)
             else:
                 await self.cancel_draft(draft_id)
+            return
+        if action == "edit_instagram":
+            await self.reedit_instagram(draft_id, intent.get("task") or text)
+            return
+        if action == "caption_instagram":
+            await self.rewrite_instagram_caption(draft_id, intent.get("task") or text)
             return
         if action == "schedule_instagram":
             await self.schedule_instagram(draft_id, self._send_at(intent) if intent.get("send_time") else None)

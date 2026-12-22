@@ -155,7 +155,7 @@ class ClaudeCLI:
             cmd += ["--json-schema", json.dumps(schema, ensure_ascii=False)]
         return cmd
 
-    async def call(self, system: str, content, schema: dict | None = None) -> Any:
+    async def call(self, system: str, content, schema: dict | None = None, timeout: int | None = None) -> Any:
         if not self.claude_bin:
             raise CLIError("`claude` dasturi topilmadi. Claude Code'ni o'rnating yoki .env da CLAUDE_BIN ni yozing.")
         self.workdir.mkdir(parents=True, exist_ok=True)
@@ -164,14 +164,14 @@ class ClaudeCLI:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(system)
             async with self._sem:
-                return await self._run(self.command(system_file, schema), _user_event(content))
+                return await self._run(self.command(system_file, schema), _user_event(content), timeout or self.timeout)
         finally:
             try:
                 os.unlink(system_file)
             except OSError:
                 pass
 
-    async def _run(self, cmd: list[str], stdin: bytes) -> Any:
+    async def _run(self, cmd: list[str], stdin: bytes, timeout: int) -> Any:
         kwargs: dict[str, Any] = {}
         if sys.platform != "win32":
             kwargs["start_new_session"] = True
@@ -183,12 +183,12 @@ class ClaudeCLI:
         except FileNotFoundError as e:
             raise CLIError(f"`claude` dasturi topilmadi: {self.claude_bin}") from e
         try:
-            out, err = await asyncio.wait_for(proc.communicate(stdin), timeout=self.timeout)
+            out, err = await asyncio.wait_for(proc.communicate(stdin), timeout=timeout)
         except (asyncio.TimeoutError, asyncio.CancelledError) as e:
             self._kill(proc)
             if isinstance(e, asyncio.CancelledError):
                 raise
-            raise CLIError(f"Claude CLI {self.timeout} soniyada javob bermadi.") from e
+            raise CLIError(f"Claude CLI {timeout} soniyada javob bermadi.") from e
         stdout = self._hide(out.decode("utf-8", "replace"))
         stderr = self._hide(err.decode("utf-8", "replace"))
         return parse_stream(stdout, stderr, proc.returncode)

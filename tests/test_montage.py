@@ -93,7 +93,7 @@ def move_to_past(a, **ago):
 
 def test_video_is_edited_shown_and_published_now(editor):
     send(editor, video("story"))
-    assert editor.bot.files[0][0].endswith("-montaj.mp4") and not editor.meta.containers
+    assert editor.bot.files[0][0].count("-montaj-") and not editor.meta.containers
     assert "4 soniya jim joy" in "".join(t for t, _ in editor.bot.sent)
     send(editor, message(text="ha"))
     assert editor.meta.fetched[0].content == b"montaj" and editor.meta.published == 1
@@ -173,7 +173,7 @@ def test_cancel_while_editing(editor, monkeypatch):
 def test_claude_schedules_and_cancels(editor):
     send(editor, video("story"))
     (draft_id, _), = editor.store.pending_drafts("instagram")
-    assert f"Instagram {draft_id} (story, egasining" in editor._pending_text()
+    assert f"Instagram {draft_id} (story, video, egasining" in editor._pending_text()
     day = (datetime.now(TZ) + timedelta(days=1)).strftime("%Y-%m-%d")
 
     async def run():
