@@ -155,6 +155,7 @@ class Settings:
     # Instagramga post va story joylash; token bo'lmasa o'chiq
     instagram_token: str | None = field(default=None, repr=False)
     instagram_username: str | None = None  # tokenda bir nechta akkaunt bo'lsa, qaysi biri
+    montage_music: bool = True  # montajga ElevenLabs musiqasi (kredit sarflaydi)
     public_base_url: str | None = None  # Meta faylni shu manzildan oladi
     media_port: int = 8080
 
@@ -255,6 +256,7 @@ def load_settings(env_file: str | None = None) -> Settings:
         gemini_transcribe_model=(os.getenv("GEMINI_TRANSCRIBE_MODEL") or "gemini-transcribe-1").strip(),
         instagram_token=clean_token(os.getenv("INSTAGRAM_ACCESS_TOKEN") or "") or None,
         instagram_username=(os.getenv("INSTAGRAM_USERNAME") or "").strip() or None,
+        montage_music=_bool("MONTAGE_MUSIC", True),
         public_base_url=_public_base_url(),
         media_port=int((os.getenv("PORT") or "8080").strip()),
     )

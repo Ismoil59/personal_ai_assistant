@@ -7,6 +7,8 @@ import re
 
 import httpx
 
+from .director import Word
+
 log = logging.getLogger(__name__)
 
 API = "https://api.elevenlabs.io/v1"
@@ -99,6 +101,33 @@ class ElevenLabs:
         if r.status_code >= 400:
             raise VoiceError(f"ElevenLabs STT xatosi {r.status_code}: {r.text[:200]}")
         return (r.json().get("text") or "").strip()
+
+    async def transcribe_words(self, audio: bytes) -> list[Word]:
+        """Har so'zning vaqti bilan (video montaji va subtitr uchun)."""
+        data = {"model_id": self.stt_model, "tag_audio_events": "false", "timestamps_granularity": "word"}
+        if self.stt_language:
+            data["language_code"] = self.stt_language
+        try:
+            r = await self.http.post(f"{API}/speech-to-text", data=data, files={"file": ("video.ogg", audio, "audio/ogg")},
+                                     timeout=600)
+        except httpx.HTTPError as e:
+            raise VoiceError(f"ElevenLabs STT: {type(e).__name__}") from e
+        if r.status_code >= 400:
+            raise VoiceError(f"ElevenLabs STT xatosi {r.status_code}: {r.text[:200]}")
+        return [Word(w["text"].strip(), float(w["start"]), float(w["end"])) for w in r.json().get("words") or []
+                if w.get("type") == "word" and w["text"].strip() and w.get("start") is not None and w.get("end") is not None]
+
+    async def compose_music(self, prompt: str, seconds: float) -> bytes:
+        """Fon musiqasi (Eleven Music): asbobiy, MP3."""
+        body = {"prompt": prompt, "model_id": "music_v2_5", "force_instrumental": True,
+                "music_length_ms": int(min(600, max(10, seconds)) * 1000)}
+        try:
+            r = await self.http.post(f"{API}/music", params={"output_format": "mp3_44100_128"}, json=body, timeout=300)
+        except httpx.HTTPError as e:
+            raise VoiceError(f"ElevenLabs Music: {type(e).__name__}") from e
+        if r.status_code >= 400:
+            raise VoiceError(f"ElevenLabs Music xatosi {r.status_code}: {r.text[:200]}")
+        return r.content
 
     async def close(self) -> None:
         await self.http.aclose()

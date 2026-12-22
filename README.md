@@ -61,8 +61,8 @@ u nima qilish kerakligini tushunadi va bajaradi:
 - **Savollarga javob.** Oddiy savollarga Claude javob beradi.
 - **Shaxsiy eslatmalar.** "Ertaga soat 10 da bankka borishimni eslat".
 - **Instagram.** Botga rasm yoki video yuborib, ostiga "story" yoki "post: matn" deb yozasiz. Bot akkaunt va matnni
-  ko'rsatib so'raydi, faqat "ha" deganingizdan keyin joylaydi (sozlash pastda). Videoni avval montaj qiladi: jim joylarni
-  kesadi, 9:16 vertikal qiladi va tekshirishingiz uchun yuboradi. "ha" = hozir, "ha, ertaga 18:00" = o'sha vaqtda.
+  ko'rsatib so'raydi, faqat "ha" deganingizdan keyin joylaydi (sozlash pastda). Videoni avval o'zi ijodiy montaj qiladi
+  (kesish, subtitr, sarlavha, yaqinlashtirish, rang, musiqa), post izohini yozadi va tekshirishingiz uchun yuboradi. "ha" = hozir, "ha, ertaga 18:00" = o'sha vaqtda.
 - **Holatni o'zgartirish.** "#5 bajarildi", "#7 ni bekor qil", "bugungi vazifalar", "ertangi vazifalar".
 
 ## Qanday ishlaydi
@@ -189,6 +189,12 @@ yo'llarni moslang, `/etc/systemd/system/` ga nusxalang va `sudo systemctl enable
 
 `IG...` tokeni 60 kun yashaydi, bot uni har hafta o'zi yangilaydi va `/app/data` dagi bazada saqlaydi (Volume shart).
 `EAA...` tokenini bot yangilamaydi: muddati uni olayotganda tanlanadi, tugasa yangisini qo'yasiz.
+Montajni Claude rejalashtiradi: video kadrlari va so'zma-so'z matniga (ElevenLabs) qarab nimani qoldirish, qayerda
+yaqinlashtirish, subtitr, rang, musiqa va izohni hal qiladi. Yoqmasa, "musiqasiz qil", "qisqaroq qil", "izohni qisqartir" deb
+yozasiz. Musiqa ElevenLabs Music'da yaratiladi va kredit sarflaydi (`MONTAGE_MUSIC=off` o'chiradi). Uning
+[shartlariga](https://elevenlabs.io/eleven-music-model-specific-terms) ko'ra onlayn tijoriy foydalanish mumkin, bepul tarifda
+esa izohda "Eleven Music" ko'rsatilishi kerak.
+
 Montaj uchun `ffmpeg` kerak (Docker obrazida bor); topilmasa, video asl holida joylanadi. Yuboriladigan video 20 daqiqa va
 500 MB gacha. Montajdan keyin post videosi 3 soniyadan 15 daqiqagacha (Reels bo'lib chiqadi), story videosi 3-60 soniya. Rasm nisbati Instagramga mos
 kelmasa, qirqilmaydi: chetlari xira fon bilan to'ldiriladi. Bir nechta rasmli post (karusel) hozircha yo'q.
@@ -246,6 +252,7 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `RAMADAN_START` | bo'sh | Ramazon boshlanish sanasi (rasmiy), masalan `2027-02-08` |
 | `INSTAGRAM_ACCESS_TOKEN` | bo'sh | Instagramga post va story joylash tokeni; bo'sh = o'chiq |
 | `INSTAGRAM_USERNAME` | bo'sh | Tokenda bir nechta Instagram akkaunt bo'lsa, qaysi biriga joylansin |
+| `MONTAGE_MUSIC` | `on` | Video montajiga ElevenLabs musiqasini qo'shish (kredit sarflaydi) |
 | `PUBLIC_BASE_URL`, `PORT` | avtomatik, `8080` | Instagram faylni oladigan ochiq manzil (Railway domeni o'zi aniqlanadi) va port |
 | `MAX_FILES_PER_SUMMARY` | `5` | Fayl agenti bir so'rovda ko'pi bilan nechta fayl o'qisin |
 
