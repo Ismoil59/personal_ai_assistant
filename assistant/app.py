@@ -25,6 +25,7 @@ from .gemini import GeminiSTT
 from .icloud import CalDav, CalendarAuthError, CalendarError, CalendarSync
 from .ig_posting import InstagramMixin
 from .autoreply import AutoReplyMixin
+from .morning import MorningMixin
 from .claude_cli import ClaudeCLI
 from .redaction import redact
 from .llm import Claude, ClaudeError
@@ -56,7 +57,7 @@ def _norm(text: str) -> str:
     return low.strip(" .,!?…") or low
 
 
-class Assistant(InstagramMixin, AutoReplyMixin):
+class Assistant(InstagramMixin, MorningMixin, AutoReplyMixin):
     def __init__(self, settings: Settings):
         self.s = settings
         session = StringSession(settings.telegram_session) if settings.telegram_session else settings.session_path
@@ -151,6 +152,8 @@ class Assistant(InstagramMixin, AutoReplyMixin):
         self.scheduler.add_job(
             self.daily_digest, "cron", hour=self.s.digest_time.hour, minute=self.s.digest_time.minute
         )
+        if self.s.morning_brief:
+            self.scheduler.add_job(self.morning_tick, "cron", second=0)
         if self.calendar:
             self.scheduler.add_job(self.calendar_tick, "interval", seconds=30, next_run_time=datetime.now(self.s.tz))
         self.scheduler.add_job(self.auto_send_tick, "interval", seconds=10)
@@ -196,7 +199,7 @@ class Assistant(InstagramMixin, AutoReplyMixin):
     async def _on_bot_message(self, event: events.NewMessage.Event) -> None:
         if event.raw_text and event.raw_text.strip() == "/start":
             await event.reply("Salom! Men sizning yordamchingizman. Vazifa yoki savolingizni yuboring.\n\n"
-                              "Buyruqlar: /holat, /pauza, /davom, /profil", buttons=Button.clear())
+                              "Buyruqlar: /holat, /ertalab, /pauza, /davom, /profil", buttons=Button.clear())
             return
         await self._handle_owner_message(event.message)
 

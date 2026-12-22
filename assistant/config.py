@@ -111,6 +111,10 @@ class Settings:
     track_completion: bool = True
     weekly_report_day: int = 1  # 1 = dushanba ... 7 = yakshanba, 0 = yuborilmaydi
     weekly_report_time: time = time(9, 0)
+    # Ertalabki xabar: ob-havo, bugungi reja, muhim vazifalar, tavsiya
+    morning_brief: bool = True
+    morning_brief_time: time = time(9, 0)
+    morning_brief_name: str | None = None  # bo'lmasa Telegramdagi ism
     icloud_email: str | None = None
     icloud_password: str | None = None
     icloud_calendar: str = "Yordamchi"
@@ -217,6 +221,9 @@ def load_settings(env_file: str | None = None) -> Settings:
         track_completion=_bool("TRACK_COMPLETION", True),
         weekly_report_day=int((os.getenv("WEEKLY_REPORT_DAY") or "1").strip()),
         weekly_report_time=_time("WEEKLY_REPORT_TIME", "09:00"),
+        morning_brief=_bool("MORNING_BRIEF", True),
+        morning_brief_time=_time("MORNING_BRIEF_TIME", "09:00"),
+        morning_brief_name=(os.getenv("MORNING_BRIEF_NAME") or "").strip() or None,
         icloud_email=icloud[0] if all(icloud) else None,
         icloud_password=icloud[1] if all(icloud) else None,
         icloud_calendar=(os.getenv("ICLOUD_CALENDAR") or "Yordamchi").strip(),

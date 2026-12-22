@@ -18,6 +18,8 @@ u nima qilish kerakligini tushunadi va bajaradi:
   keyin har safar aynan o'sha matn yuboriladi. "Takrorlanuvchilarni ko'rsat", "T1 ni to'xtat".
 - **Bajarilganini kuzatish.** Ishchi "bajarildi" deb javob yozsa, vazifa yopiladi va sizga xabar keladi.
   Muddat o'tsa, ishchiga bir marta eslatiladi (08:00 dan 21:00 gacha).
+- **Ertalabki xabar.** Har kuni soat 09:00 da: ob-havo (Toshkent), bugungi reja, muhim vazifalar, AI tavsiya va
+  qisqa iqtibos. Hozir ko'rish uchun `/ertalab` deb yozing.
 - **Haftalik hisobot.** Dushanba 09:00 da yoki "haftalik hisobotni ko'rsat" desangiz: kim nechta bajargan, nimalar kechikkan.
 - **Fayllarni o'qib berish.** "Tahlilchidan kelgan smetaning mazmunini chiqarib ber",
   "Buxgalterdan kelgan excel faylni o'qib ber", "Sotuv guruhidagi oxirgi 3 ta faylga xulosa qil".
@@ -47,7 +49,7 @@ u nima qilish kerakligini tushunadi va bajaradi:
   uslub belgilarini (uzunlik, imlo, smayllar, ko'p ishlatadigan so'zlar) oladi. Karta raqami, havola va kodlar
   olinmaydi, yozishmalar hech qayerga yuborilmaydi va gitga tushmaydi. Xabarlar "yozmoqda..." bilan,
   qatorma-qator yuboriladi (`HUMAN_TYPING`). Kimdir jiddiy "botmisan?" deb so'rasa, bot yolg'on gapirmaydi.
-- **Buyruqlar.** `/holat` (holat), `/pauza` va `/davom` (avto-javobni to'xtatish va yoqish),
+- **Buyruqlar.** `/holat` (holat), `/ertalab` (ertalabki xabarni hozir ko'rsatish), `/pauza` va `/davom` (avto-javobni to'xtatish va yoqish),
   `/profil` (bot sizga bo'lim-bo'lim savol beradi va profilni to'ldiradi; o'tkazish: "keyingisi", to'xtatish: "bo'ldi").
   Profildagi narsalarni bot sizga yozgan odamga aytishi mumkin, shuning uchun parol, karta, telefon raqami yozilmaydi.
 - **Kalitlar xavfsizligi.** Loglarda va xato xabarlarida API kalitlari va tokenlar `[REDACTED]` bilan yashiriladi.
@@ -211,6 +213,8 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `TRACK_COMPLETION` | `true` | Ishchi javobidan bajarilganini aniqlash va muddat o'tsa eslatish |
 | `WEEKLY_REPORT_DAY`, `WEEKLY_REPORT_TIME` | `1`, `09:00` | Haftalik hisobot kuni (1 = dushanba, 0 = o'chirilgan) va vaqti |
 | `MORNING_REMINDER_TIME` | `08:00` | Vaqtsiz vazifalar uchun ertalabki eslatma |
+| `MORNING_BRIEF`, `MORNING_BRIEF_TIME` | `true`, `09:00` | Ertalabki xabar va uning vaqti |
+| `MORNING_BRIEF_NAME` | bo'sh | Ertalabki xabardagi ism; bo'sh = Telegramdagi ism |
 | `DAILY_DIGEST_TIME` | `21:00` | Ertangi vazifalar ro'yxati |
 | `REMIND_BEFORE_MINUTES` | `10` | Vaqtli vazifadan necha daqiqa oldin |
 | `REMIND_ASSIGNEES` | `true` | Ishchilarning o'ziga ham eslatma yuborish |

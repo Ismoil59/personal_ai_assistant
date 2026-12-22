@@ -6,11 +6,14 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from .db import LogEntry, Task
+from .weather import Weather
 
 STATUS = {"open": "⏳", "done": "✅", "cancelled": "✖️"}
 STATUS_TEXT = {"open": "ochiq", "done": "bajarildi", "cancelled": "bekor qilindi"}
 MONTHS = ("yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust",
           "sentabr", "oktabr", "noyabr", "dekabr")
+WEEKDAYS = ("Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba", "Yakshanba")
+LINE = "━" * 14
 
 
 def day_name(day: str, today: date) -> str:
@@ -79,6 +82,31 @@ def worker_history(name: str, tasks: list[Task], today: date, tz: ZoneInfo) -> s
             f"      Berilgan: {day_name(given, today)}"
         )
     return "\n".join(out)
+
+
+def _brief_line(t: Task, *, clock: bool) -> str:
+    when = f"{t.due_time} " if clock and t.due_time else ""
+    return f"• {when}{t.description}" + ("" if t.is_personal else f" ({t.assignee_name})")
+
+
+def morning_brief(*, name: str, now: datetime, sky: Weather | None, plan: list[Task], important: list[Task],
+                  advice: str, quote: str, max_plan: int = 15) -> str:
+    today = now.date()
+    head = [f"🌅 Xayrli tong, {name}!" if name else "🌅 Xayrli tong!",
+            f"📅 {WEEKDAYS[today.weekday()]} | {today.day}-{MONTHS[today.month - 1]}"]
+    if sky:
+        head.append(f"{sky.emoji} {sky.temperature}°C" + (f"\n{sky.text}" if sky.text else ""))
+    lines = [_brief_line(t, clock=True) for t in plan[:max_plan]]
+    if len(plan) > max_plan:
+        lines.append(f"... yana {len(plan) - max_plan} ta")
+    blocks = [
+        "\n\n".join(head),
+        "🗓 Bugungi reja\n\n" + ("\n".join(lines) or "Bugunga reja belgilanmagan."),
+        "🔥 Muhim vazifalar\n\n" + ("\n".join(_brief_line(t, clock=False) for t in important) or "Muhim vazifa yo'q."),
+        f"💡 AI tavsiya\n\n{advice}",
+        f"💬\n\n{quote}",
+    ]
+    return f"\n\n{LINE}\n\n".join(blocks)
 
 
 def is_overdue(t: Task, now: datetime) -> bool:
