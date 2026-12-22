@@ -59,8 +59,11 @@ class ElevenLabs:
             raise VoiceError(f"ElevenLabs TTS xatosi {r.status_code}: {r.text[:200]}")
         return r.content
 
-    async def transcribe_variants(self, audio: bytes, names: list[str] | None = None) -> list[str]:
-        """Bir ovozni ikki modelda o'qiydi: xatolari har xil bo'lgani uchun solishtirish aniqroq."""
+    async def transcribe_variants(self, audio: bytes, names: list[str] | None = None, context: str = "") -> list[str]:
+        """Bir ovozni ikki modelda o'qiydi: xatolari har xil bo'lgani uchun solishtirish aniqroq.
+
+        context ishlatilmaydi: ElevenLabs faqat so'zlar ro'yxatini qabul qiladi.
+        """
         models = [self.stt_model]
         if self.stt_second_model and self.stt_second_model != self.stt_model:
             models.append(self.stt_second_model)

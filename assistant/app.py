@@ -84,7 +84,8 @@ class Assistant(InstagramMixin, MorningMixin, AutoReplyMixin):
         )
         # Ovozni matnga o'girish: Gemini (GEMINI_API_KEY bo'lsa) yoki ElevenLabs
         self.stt = (
-            GeminiSTT(settings.gemini_api_key, settings.gemini_stt_model)
+            GeminiSTT(settings.gemini_api_key, settings.gemini_stt_model,
+                      listen_model=settings.gemini_listen_model, transcribe_model=settings.gemini_transcribe_model)
             if settings.stt_provider == "gemini" and settings.gemini_api_key
             else self.voice
         )
@@ -274,11 +275,24 @@ class Assistant(InstagramMixin, MorningMixin, AutoReplyMixin):
             return [text] if text else []
         audio = await msg.download_media(file=bytes)
         words = [meant for _, meant in self.store.vocabulary()][:20]
-        variants = await self.stt.transcribe_variants(audio, names=words + await self._known_names())
+        variants = await self.stt.transcribe_variants(
+            audio, names=words + await self._known_names(), context=self._listening_context(),
+        )
         self._keep_voice(audio, variants)
         if not variants:
             await self.notify("🎙 Ovozni eshita olmadim. Yana bir marta, mikrofonga yaqinroq gapirib ko'ring.")
         return variants
+
+    def _listening_context(self) -> str:
+        """Ovozni eshitadigan modelga: oxirgi suhbat va egasi o'rgatgan so'zlar."""
+        if not self.s.share_chat_names:
+            return ""
+        lines = [f"{'Egasi' if role == 'owner' else 'Yordamchi'}: {' '.join(text.split())[:200]}"
+                 for role, text in self.store.recent_dialog(8)]
+        fixes = "; ".join(f"{heard} -> {meant}" for heard, meant in self.store.vocabulary(40))
+        if fixes:
+            lines.append(f"Oldin noto'g'ri eshitilgan so'zlar: {fixes}")
+        return "\n".join(lines)
 
     def _keep_voice(self, audio: bytes, variants: list[str], keep: int = 30) -> None:
         """Oxirgi ovozli buyruqlar shu kompyuterda qoladi: tanib olishni tekshirish va sozlash uchun."""

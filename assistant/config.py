@@ -149,7 +149,9 @@ class Settings:
     # Ovozni matnga o'girish: gemini | elevenlabs
     stt_provider: str = "elevenlabs"
     gemini_api_key: str | None = None
-    gemini_stt_model: str = "gemini-flash-lite-latest"
+    gemini_stt_model: str = "gemini-flash-lite-latest"  # zaxira
+    gemini_listen_model: str = "gemini-helium"
+    gemini_transcribe_model: str = "gemini-transcribe-1"
     # Instagramga post va story joylash; token bo'lmasa o'chiq
     instagram_token: str | None = field(default=None, repr=False)
     instagram_username: str | None = None  # tokenda bir nechta akkaunt bo'lsa, qaysi biri
@@ -249,6 +251,8 @@ def load_settings(env_file: str | None = None) -> Settings:
         stt_provider=stt_provider,
         gemini_api_key=gemini_key,
         gemini_stt_model=(os.getenv("GEMINI_STT_MODEL") or "gemini-flash-lite-latest").strip(),
+        gemini_listen_model=(os.getenv("GEMINI_LISTEN_MODEL") or "gemini-helium").strip(),
+        gemini_transcribe_model=(os.getenv("GEMINI_TRANSCRIBE_MODEL") or "gemini-transcribe-1").strip(),
         instagram_token=clean_token(os.getenv("INSTAGRAM_ACCESS_TOKEN") or "") or None,
         instagram_username=(os.getenv("INSTAGRAM_USERNAME") or "").strip() or None,
         public_base_url=_public_base_url(),
