@@ -62,6 +62,14 @@ def _time(name: str, default: str) -> time:
     return time(int(hh), int(mm))
 
 
+def _public_base_url() -> str | None:
+    """PUBLIC_BASE_URL yoki Railway bergan domen."""
+    url = (os.getenv("PUBLIC_BASE_URL") or os.getenv("RAILWAY_PUBLIC_DOMAIN") or "").strip().rstrip("/")
+    if not url:
+        return None
+    return url if url.startswith(("https://", "http://")) else f"https://{url}"
+
+
 def _required(name: str) -> str:
     value = (os.getenv(name) or "").strip()
     if not value:
@@ -136,6 +144,10 @@ class Settings:
     stt_provider: str = "elevenlabs"
     gemini_api_key: str | None = None
     gemini_stt_model: str = "gemini-flash-lite-latest"
+    # Instagramga post va story joylash; token bo'lmasa o'chiq
+    instagram_token: str | None = field(default=None, repr=False)
+    public_base_url: str | None = None  # Meta faylni shu manzildan oladi
+    media_port: int = 8080
 
     @property
     def db_path(self) -> Path:
@@ -227,4 +239,7 @@ def load_settings(env_file: str | None = None) -> Settings:
         stt_provider=stt_provider,
         gemini_api_key=gemini_key,
         gemini_stt_model=(os.getenv("GEMINI_STT_MODEL") or "gemini-flash-lite-latest").strip(),
+        instagram_token=(os.getenv("INSTAGRAM_ACCESS_TOKEN") or "").strip() or None,
+        public_base_url=_public_base_url(),
+        media_port=int((os.getenv("PORT") or "8080").strip()),
     )
