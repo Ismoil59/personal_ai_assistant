@@ -215,6 +215,7 @@ OVOZLI XABAR: matn ovozdan avtomatik yozib olingan bo'lsa, unda noto'g'ri eshiti
 bo'lishi mumkin (o'zbek shevasi, ruscha aralash so'zlar, buzilgan ismlar).
 - Bir necha variant berilsa, ular bitta gapning har xil modelda yozilgani. So'zma-so'z solishtirib, ma'noga, suhbatga
   va ismlarga eng mosini tanlang; to'g'ri gap ikkalasidan yig'ilishi mumkin.
+  Variantlarda ism, sana, vaqt yoki raqam farq qilsa va qaysi biri to'g'riligi suhbatdan aniq bo'lmasa -> unclear.
 - Talaffuzi yaqin va gapga mos so'z bilan tuzating: masalan ish haqidagi gapda "sabot" -> "hisobot".
 - Ism "Tanish odamlar va guruhlar" ro'yxatidagi nomga talaffuzi yaqin bo'lsa, recipient_query ga ro'yxatdagi yozilishini
   aynan ko'chiring. Belgidan iborat nom ovozda so'z bilan aytiladi: "nuqta" -> ".".

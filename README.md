@@ -28,7 +28,7 @@ u nima qilish kerakligini tushunadi va bajaradi:
 - **Siz haqingizda xotira.** Suhbatlaringizdan (birinchi ishga tushishda eskilaridan ham) "siz haqingizda"
   profil tuziladi: xodimlar, lavozimlar, kimga qaysi tilda yozasiz. "Eslab qol: Nodira — buxgalter" deb
   aniq o'rgatishingiz mumkin.
-- **Ovozli xabarlar.** Unga ovozli buyruq yuborsangiz, u tushunadi (Gemini). Chatlardagi ovozli xabarlarni ham
+- **Ovozli xabarlar.** Unga ovozli buyruq yuborsangiz, u tushunadi: Gemini audioni oxirgi suhbatni bilgan holda o'zi eshitadi. Chatlardagi ovozli xabarlarni ham
   o'qiydi. Javoblar odatda matn bo'ladi. Xulosa, ro'yxat yoki javobni ovozda eshitmoqchi bo'lsangiz,
   "ovozli xabarda jo'nat" deng: masalan "Buxgalterdan kelgan excelning xulosasini ovozli xabarda jo'nat".
   Ovozli javob faqat sizga keladi.
@@ -205,7 +205,7 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `CONTEXT_MAX_MESSAGES` | `1000` | Chatdan birinchi marta o'qiladigan xabarlar soni |
 | `TRANSCRIBE_CHAT_VOICE` | `true` | Chatdagi oxirgi ovozli xabarlarni ham o'qish (ElevenLabs krediti) |
 | `ELEVENLABS_STT_SECOND_MODEL` | `scribe_v2` | Ovozni ikkinchi modelda ham o'qib solishtirish; `off` = o'chirish |
-| `SHARE_CHAT_NAMES` | `true` | Oxirgi chatlar nomi ovozni tanishda yordam beradi (ElevenLabs va Claude'ga yuboriladi) |
+| `SHARE_CHAT_NAMES` | `true` | Oxirgi chatlar nomi (Gemini yoki ElevenLabs va Claude'ga) va bot bilan oxirgi 8 ta gap (Gemini'ga) ovozni tanishda yordam beradi |
 | `CALENDAR` | `off` | iPhone kalendariga qo'shish (`on` qilsangiz, pastdagi ikkisi ham kerak) |
 | `ICLOUD_EMAIL`, `ICLOUD_APP_PASSWORD` | bo'sh | iPhone kalendari uchun; parol [account.apple.com](https://account.apple.com) da yaratiladi (App-Specific Passwords) |
 | `TRACK_COMPLETION` | `true` | Ishchi javobidan bajarilganini aniqlash va muddat o'tsa eslatish |
@@ -222,7 +222,9 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `CLAUDE_MODEL` | `claude-opus-5-5` | Claude modeli |
 | `TIMEZONE` | `Asia/Tashkent` | Vaqt zonasi |
 | `STT_PROVIDER` | `gemini` | Ovozni matnga o'girish: `gemini` yoki `elevenlabs` |
-| `GEMINI_STT_MODEL` | `gemini-flash-lite-latest` | Gemini modeli (band bo'lsa `gemini-3.5-flash` ga o'tadi) |
+| `GEMINI_LISTEN_MODEL` | `gemini-helium` | Ovozli buyruqni oxirgi suhbatni bilgan holda eshitadigan model |
+| `GEMINI_TRANSCRIBE_MODEL` | `gemini-transcribe-1` | Ikkinchi eshitadigan model; chatdagi ovozlar ham shunda o'qiladi |
+| `GEMINI_STT_MODEL` | `gemini-flash-lite-latest` | Yuqoridagilar ishlamasa ishlatiladigan zaxira (undan keyin `gemini-3.8-flash`) |
 | `BACKFILL_LIMIT` | `300` | Birinchi ishga tushishda nechta eski xabardan profil tuzilsin |
 | `BACKFILL_VOICE_LIMIT` | `30` | Shulardan nechta ovozli xabar matnga o'girilsin |
 | `PROFILE_UPDATE_EVERY` | `20` | Har nechta xabarda "siz haqingizda" profil yangilansin |
