@@ -28,6 +28,8 @@ class FakeMeta:
         self.publish_error = None
         self.statuses = ["FINISHED"]
         self.refreshes = 0
+        self.token_error, self.hosts = None, set()
+        self.assigned, self.pages = [{"id": "17", "username": "dokon"}], []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -38,6 +40,15 @@ class FakeMeta:
         if path.endswith("/refresh_access_token"):
             self.refreshes += 1
             return httpx.Response(200, json={"access_token": "IG-new-token", "expires_in": 5183944})
+        if self.token_error:
+            return httpx.Response(400, json={"error": {"code": 190, "message": self.token_error}})
+        self.hosts.add(request.url.host)
+        if path.endswith("/me/assigned_instagram_accounts"):
+            if self.assigned is None:
+                return httpx.Response(400, json={"error": {"code": 100, "message": "nonexisting field"}})
+            return httpx.Response(200, json={"data": self.assigned})
+        if path.endswith("/me/accounts"):
+            return httpx.Response(200, json={"data": self.pages})
         if path.endswith("/me"):
             return httpx.Response(200, json={"user_id": "17", "username": "dokon"})
         if path.endswith("/17/media"):
@@ -259,3 +270,60 @@ def test_token_is_refreshed_and_replaced_by_new_env_token(bot):
     assert bot.meta.refreshes == 1 and bot._stored_token() == "IG-new-token" == bot.instagram.token
     bot.s = dataclasses.replace(bot.s, instagram_token="IG-other")
     assert bot._stored_token() == "IG-other"
+
+
+def use_token(a, token, username=None):
+    a.instagram.token, a.instagram.username = token, username or ""
+
+
+def test_unified_login_token_uses_facebook_host(bot):
+    use_token(bot, "EAAtoken")
+    send(bot, message(jpeg(), "post"), message(text="ha"))
+    assert bot.meta.published == 1 and bot.meta.hosts == {"graph.facebook.com"}
+    state = json.loads(bot.store.get_value("instagram_token"))
+    state["since"] = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+    bot.store.set_value("instagram_token", json.dumps(state))
+    asyncio.run(bot.instagram_token_tick())
+    assert bot.meta.refreshes == 0
+
+
+def test_instagram_login_token_uses_instagram_host(bot):
+    send(bot, message(jpeg(), "post"), message(text="ha"))
+    assert bot.meta.published == 1 and bot.meta.hosts == {"graph.instagram.com"}
+
+
+@pytest.mark.parametrize("assigned", [None, []])
+def test_account_is_found_through_facebook_page(bot, assigned):
+    use_token(bot, "EAAtoken")
+    bot.meta.assigned = assigned
+    bot.meta.pages = [{"id": "1"}, {"id": "2", "instagram_business_account": {"id": "17", "username": "dokon"}}]
+    assert asyncio.run(bot.instagram.account()) == ("17", "dokon")
+
+
+def test_several_accounts_need_a_username(bot):
+    use_token(bot, "EAAtoken")
+    bot.meta.assigned = [{"id": "17", "username": "dokon"}, {"id": "18", "username": "boshqa"}]
+    with pytest.raises(ig.InstagramError, match="INSTAGRAM_USERNAME"):
+        asyncio.run(bot.instagram.account())
+    use_token(bot, "EAAtoken", "boshqa")
+    assert asyncio.run(bot.instagram.account()) == ("18", "boshqa")
+
+
+def test_token_without_account_is_explained(bot):
+    use_token(bot, "EAAtoken")
+    bot.meta.assigned = []
+    send(bot, message(jpeg(), "post"))
+    assert "biriktirilmagan" in bot.bot.sent[-1][0]
+
+
+def test_token_errors_say_why(bot):
+    bot.meta.token_error = "Session has expired"
+    send(bot, message(jpeg(), "post"))
+    assert "Session has expired" in bot.bot.sent[-1][0]
+    use_token(bot, "0123456789abcdef")
+    send(bot, message(jpeg(), "post"))
+    assert "App Secret" in bot.bot.sent[-1][0]
+
+
+def test_clean_token():
+    assert ig.clean_token(' "EAAab\ncd" ') == "EAAabcd" and ig.clean_token("Bearer IGAAx") == "IGAAx"

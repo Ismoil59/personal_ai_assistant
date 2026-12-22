@@ -8,6 +8,8 @@ from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 
+from .instagram import clean_token
+
 
 def _bool(name: str, default: bool) -> bool:
     raw = os.getenv(name)
@@ -146,6 +148,7 @@ class Settings:
     gemini_stt_model: str = "gemini-flash-lite-latest"
     # Instagramga post va story joylash; token bo'lmasa o'chiq
     instagram_token: str | None = field(default=None, repr=False)
+    instagram_username: str | None = None  # tokenda bir nechta akkaunt bo'lsa, qaysi biri
     public_base_url: str | None = None  # Meta faylni shu manzildan oladi
     media_port: int = 8080
 
@@ -239,7 +242,8 @@ def load_settings(env_file: str | None = None) -> Settings:
         stt_provider=stt_provider,
         gemini_api_key=gemini_key,
         gemini_stt_model=(os.getenv("GEMINI_STT_MODEL") or "gemini-flash-lite-latest").strip(),
-        instagram_token=(os.getenv("INSTAGRAM_ACCESS_TOKEN") or "").strip() or None,
+        instagram_token=clean_token(os.getenv("INSTAGRAM_ACCESS_TOKEN") or "") or None,
+        instagram_username=(os.getenv("INSTAGRAM_USERNAME") or "").strip() or None,
         public_base_url=_public_base_url(),
         media_port=int((os.getenv("PORT") or "8080").strip()),
     )
