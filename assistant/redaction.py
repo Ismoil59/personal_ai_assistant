@@ -9,6 +9,7 @@ _PATTERNS = [
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{10,}"),
     re.compile(r"\b\d{6,12}:[A-Za-z0-9_\-]{30,}\b"),  # Telegram bot tokeni
     re.compile(r"AIza[0-9A-Za-z_\-]{30,}"),  # Google / Gemini
+    re.compile(r"\bIG[A-Za-z0-9_\-]{60,}"),  # Instagram
     re.compile(r"\bAQ\.[A-Za-z0-9_\-]{20,}"),
 ]
 _known: set[str] = set()
@@ -26,6 +27,7 @@ def register_settings(settings) -> None:
         settings.anthropic_api_key, settings.bot_token, settings.elevenlabs_api_key, settings.api_hash,
         getattr(settings, "gemini_api_key", None), getattr(settings, "icloud_password", None),
         getattr(settings, "claude_oauth_token", None), getattr(settings, "telegram_session", None),
+        getattr(settings, "instagram_token", None),
     )
 
 

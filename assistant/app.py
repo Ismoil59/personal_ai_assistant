@@ -23,6 +23,7 @@ from .db import Store, Task, compute_remind_at
 from .directory import Candidate, Directory
 from .gemini import GeminiSTT
 from .icloud import CalDav, CalendarAuthError, CalendarError, CalendarSync
+from .ig_posting import InstagramMixin
 from .autoreply import AutoReplyMixin
 from .claude_cli import ClaudeCLI
 from .redaction import redact
@@ -55,7 +56,7 @@ def _norm(text: str) -> str:
     return low.strip(" .,!?…") or low
 
 
-class Assistant(AutoReplyMixin):
+class Assistant(InstagramMixin, AutoReplyMixin):
     def __init__(self, settings: Settings):
         self.s = settings
         session = StringSession(settings.telegram_session) if settings.telegram_session else settings.session_path
@@ -108,6 +109,7 @@ class Assistant(AutoReplyMixin):
         self._profile_lock = asyncio.Lock()
         self.prayer = pr.PrayerTimes(settings.tz)
         self._init_autoreply()
+        self._init_instagram()
 
     # ------------------------------------------------------------------ lifecycle
     async def start(self) -> None:
@@ -155,6 +157,7 @@ class Assistant(AutoReplyMixin):
         self.scheduler.add_job(self.autoreply_tick, "interval", seconds=10)
         if self.s.prayer_reminders or self.s.ramadan_reminders:
             self.scheduler.add_job(self.prayer_tick, "interval", seconds=30, next_run_time=datetime.now(self.s.tz))
+        self._start_instagram()
         self.scheduler.start()
         asyncio.create_task(self.backfill_memory())
         asyncio.create_task(self._style_samples_safe())
@@ -174,6 +177,9 @@ class Assistant(AutoReplyMixin):
                 await self.stt.close()
             if self.calendar:
                 await self.calendar.dav.close()
+            if self.instagram:
+                self.ig_server.stop()
+                await self.instagram.close()
 
     # ------------------------------------------------------------------ control channel
     async def notify(self, text: str, buttons=None) -> None:
@@ -221,6 +227,14 @@ class Assistant(AutoReplyMixin):
             await self.change_status(draft_id, "done")
         elif action == "reopen":
             await self.change_status(draft_id, "open")
+        elif action == "igstory":
+            await self.choose_instagram(draft_id, "story")
+        elif action == "igpost":
+            await self.choose_instagram(draft_id, "post")
+        elif action == "igsend":
+            await self.publish_instagram(draft_id)
+        elif action == "igcancel":
+            await self.cancel_instagram(draft_id)
         elif action == "stoprec":
             await self.stop_recurring(draft_id)
         elif action == "pick" and rest:
@@ -229,11 +243,16 @@ class Assistant(AutoReplyMixin):
     async def _handle_owner_message(self, msg: Message) -> None:
         try:
             self._hold_auto_send()
+            if await self._handle_instagram_media(msg):
+                return
             variants = await self._message_variants(msg)
             if not variants:
                 return
             text = variants[0]
             if await self.handle_owner_command(text) or await self.handle_interview(text):
+                return
+            low = _norm(text)
+            if await self._handle_instagram_text(text, yes=low in YES, no=low in NO):
                 return
             if await self._quick_auto_reply(text) or await self._handle_quick_reply(text):
                 return
