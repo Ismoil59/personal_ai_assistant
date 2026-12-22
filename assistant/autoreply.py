@@ -128,7 +128,7 @@ class AutoReplyMixin:
 
     # ------------------------------------------------------------------ owner commands
     async def handle_owner_command(self, text: str) -> bool:
-        """/pauza, /davom, /holat, /profil. Bajarilgan bo'lsa True."""
+        """/pauza, /davom, /holat, /ertalab, /profil. Bajarilgan bo'lsa True."""
         cmd = text.strip().lower().split()[0] if text.strip() else ""
         cmd = cmd.split("@")[0]
         if cmd in {"/pauza", "/pause"}:
@@ -141,6 +141,8 @@ class AutoReplyMixin:
             await self.notify("▶️ Avto-javob yana ishlayapti.")
         elif cmd in {"/holat", "/status"}:
             await self.notify(self.status_text())
+        elif cmd == "/ertalab":
+            await self.show_morning()
         elif cmd in {"/profil", "/profile"}:
             await self.start_interview()
         else:
@@ -161,7 +163,7 @@ class AutoReplyMixin:
         lines.append(f"Uslub namunalari: {len(samples)} ta")
         lines.append(f"Profil: {'bor' if self.store.get_memory('profile') else 'bo`sh, /profil bilan to`ldiring'}")
         lines.append(f"Ochiq vazifalar: {len(self.store.open_tasks())} ta")
-        lines += ["", "Buyruqlar: /pauza, /davom, /holat, /profil"]
+        lines += ["", "Buyruqlar: /pauza, /davom, /holat, /ertalab, /profil"]
         return "\n".join(lines)
 
     # ------------------------------------------------------------------ incoming / outgoing
