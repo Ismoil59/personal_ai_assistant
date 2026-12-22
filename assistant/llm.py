@@ -31,6 +31,7 @@ COMMAND_SCHEMA: dict[str, Any] = {
                 "list_recurring",   # takrorlanuvchilar ro'yxati
                 "cancel_recurring", # takrorlanuvchini to'xtatish
                 "cancel_draft",     # yuborilmagan/rejalashtirilgan xabarni to'xtatish
+                "schedule_instagram",  # tayyor rasm/videoni Instagramga aytilgan vaqtda joylash
                 "personal_task",    # egasining o'ziga eslatma / vazifa
                 "list_tasks",       # vazifalar ro'yxati (bugun/ertaga/hammasi)
                 "worker_history",   # ishchiga oxirgi berilgan vazifalar
@@ -201,6 +202,9 @@ SUHBAT KONTEKSTI: egasi bilan oldingi suhbat beriladi. Yangi xabarni o'sha suhba
 - Egasi tayyor, lekin yuborilmagan xabarni o'zgartirsa ("vaqtini 5 ga o'zgartir", "yumshoqroq yoz") -> o'sha turdagi
   command ni o'zgarmagan qismlarini saqlab to'liq qayta yozing, draft_id = o'sha xabar raqami.
 - Yuborilmagan yoki rejalashtirilgan xabarni to'xtatsa -> cancel_draft, draft_id = raqami.
+- INSTAGRAM: ro'yxatda "Instagram N" bo'lsa va egasi uni qachon joylashni aytsa yoki vaqtini o'zgartirsa ("ha, kechqurun 7 da",
+  "ertaga ertalab 9 da yukla") -> schedule_instagram, draft_id=N, send_date va send_time. Vaqt aytilmasa send_time bo'sh.
+  Uni to'xtatsa -> cancel_draft, draft_id=N. Ro'yxatda "Instagram N" bo'lmasa, schedule_instagram ishlatmang.
 - Egasi avval berilgan vazifani o'zgartirsa -> assign_task (o'zi uchun bo'lsa personal_task), replaces_task_id=raqami.
 - Yangi, alohida topshiriq bo'lsa draft_id=0 va replaces_task_id=0.
 - "Mana shu guruh", "shu odam" oldingi gaplarda aytilgan guruh yoki odam. Oldingi suhbatdan topilsa, qayta so'ramang.

@@ -1,24 +1,32 @@
-"""Egasi yuborgan rasm yoki videoni tasdiqlatib, Instagramga joylash."""
+"""Egasi yuborgan rasm yoki videoni (video montaj qilinadi) tasdiqlatib, Instagramga joylash."""
 from __future__ import annotations
 
 import asyncio
 import hashlib
 import json
 import logging
+import re
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from telethon import Button
+from telethon.tl.types import DocumentAttributeVideo
 
 from . import instagram as ig
+from . import montage
 from . import redaction
 
 log = logging.getLogger(__name__)
 
 UTC = ZoneInfo("UTC")
 WAITING = "instagram"  # qoralama holati: ishchilarga xabarlar ("pending") bilan aralashmasin
+SCHEDULED = "ig_scheduled"
+PUBLISHING = "publishing"
+LATE = timedelta(minutes=30)  # bot o'chiq bo'lib shuncha kechiksa, joylashdan oldin qayta so'raydi
+RAW_VIDEO = (20 * 60, 500)  # montajdan oldingi video: soniya, MB
+YES_AND = re.compile(r"\s*(?:ha|xa|ok|yes|да)\b[\s,.!]+(?P<rest>.+)", re.I | re.S)
 REPLY_WINDOW = timedelta(minutes=30)  # yozma "ha" shu vaqt ichida qabul qilinadi, keyin faqat tugma
 KEEP_FILES = timedelta(hours=24)
 REFRESH_EVERY = timedelta(days=7)
@@ -30,6 +38,7 @@ class InstagramMixin:
     instagram: ig.InstagramClient | None = None
     ig_server: ig.MediaServer | None = None
     _ig_album: int | None = None
+    _ig_edit_lock: asyncio.Lock | None = None
 
     def _init_instagram(self) -> None:
         if not self.s.instagram_token:
@@ -46,6 +55,23 @@ class InstagramMixin:
         except OSError:
             log.exception("Instagram uchun fayl serveri ishga tushmadi (port %s)", self.s.media_port)
         self.scheduler.add_job(self.instagram_token_tick, "interval", hours=12, next_run_time=datetime.now(self.s.tz))
+        self.scheduler.add_job(self.instagram_schedule_tick, "interval", seconds=20)
+        editing = [i for i, p in self.store.pending_drafts(WAITING) if p["stage"] == "ig_editing"]
+        publishing = [i for i, _ in self.store.pending_drafts(PUBLISHING)]
+        if editing or publishing:
+            self.scheduler.add_job(self._ig_interrupted, args=[editing, publishing])
+
+    async def _ig_interrupted(self, editing: list[int], publishing: list[int]) -> None:
+        """Bot ish o'rtasida qayta ishga tushgan."""
+        for draft_id in editing:
+            self.store.set_draft_status(draft_id, "cancelled")
+        for draft_id in publishing:
+            self.store.set_draft_status(draft_id, "failed")
+        if editing:
+            await self.notify("⚠️ Bot qayta ishga tushgani uchun montaj to'xtab qoldi. Videoni qayta yuboring.")
+        if publishing:
+            await self.notify("⚠️ Bot Instagramga joylayotgan paytda qayta ishga tushdi. Instagramni tekshiring: "
+                              "chiqmagan bo'lsa, faylni qayta yuboring.")
 
     # ------------------------------------------------------------------ token
     def _token_state(self) -> dict:
@@ -114,11 +140,16 @@ class InstagramMixin:
         if not text and not self.bot:
             return False  # Saqlangan xabarlarga tashlangan har bir rasm haqida so'ramaymiz
         kind, caption = request or (None, "")
+        when, caption = ig.split_when(caption, datetime.now(self.s.tz))
         is_video = ext != ".jpg"
         size = msg.file.size or 0
         duration = msg.file.duration if is_video else None
         problem = None
-        if is_video:
+        if is_video and montage.available():
+            longest, max_mb = RAW_VIDEO  # Instagram chegarasi montajdan keyin tekshiriladi
+            if (duration or 0) > longest or size > max_mb * 1024 * 1024:
+                problem = f"Montaj uchun video {longest // 60} daqiqa va {max_mb} MB dan oshmasin."
+        elif is_video:
             # Turi hali aytilmagan bo'lsa, kengroq chegara (post) bilan tekshiramiz
             problem = ig.check_video(kind or "post", duration, size)
         elif size > ig.MAX_IMAGE_BYTES:
@@ -133,33 +164,43 @@ class InstagramMixin:
         path = folder / f"{time.time_ns()}{ext}"
         await msg.download_media(file=str(path))
         draft_id = self.store.save_draft({
-            "stage": "ig_choose", "file": path.name, "is_video": is_video, "size": size, "duration": duration,
-            "kind": None, "caption": "", "at": datetime.now(UTC).isoformat(),
+            "stage": "ig_choose", "file": path.name, "original": path.name, "is_video": is_video, "size": size,
+            "duration": duration, "kind": None, "caption": "", "when": when.isoformat() if when else None,
+            "edited": False, "at": datetime.now(UTC).isoformat(),
         })
         self.store.set_draft_status(draft_id, WAITING)
         if kind:
             await self.choose_instagram(draft_id, kind, caption)
         else:
             await self.notify(
-                "📸 Instagramga joylaymi? Story yoki post deb yozing.\nPost matni bilan: \"post: matn\".",
-                buttons=[[Button.inline("Story", f"igstory:{draft_id}"), Button.inline("Post", f"igpost:{draft_id}")],
-                         [Button.inline("❌ Kerak emas", f"igcancel:{draft_id}")]])
+                "📸 Instagramga joylaymi? Story yoki post deb yozing.\nPost matni bilan: \"post: matn\"."
+                + ("\nKeyin videoni montaj qilib, tekshirishingiz uchun yuboraman." if is_video else ""),
+                buttons=self._ig_kind_buttons(draft_id))
         return True
 
     def _ig_folder(self) -> Path:
         return self.s.data_dir / "instagram"
 
     def _ig_cleanup(self) -> None:
-        """Javobsiz qolgan eski fayllar diskni to'ldirmasin."""
+        """Javobsiz qolgan eski fayllar diskni to'ldirmasin. Rejalashtirilganlari joylanguncha turadi."""
+        needed = {name for status in (SCHEDULED, PUBLISHING) for _, p in self.store.pending_drafts(status)
+                  for name in (p["file"], p.get("original"))}
         limit = time.time() - KEEP_FILES.total_seconds()
         for f in self._ig_folder().glob("*"):
-            if f.stat().st_mtime < limit:
+            if f.name not in needed and f.stat().st_mtime < limit:
                 f.unlink(missing_ok=True)
 
-    # ------------------------------------------------------------------ tanlash va tasdiqlash
-    def _ig_draft(self, draft_id: int) -> dict | None:
+    def _ig_delete_files(self, payload: dict) -> None:
+        for name in {payload["file"], payload.get("original") or payload["file"]}:
+            (self._ig_folder() / name).unlink(missing_ok=True)
+
+    # ------------------------------------------------------------------ tanlash, montaj va tasdiqlash
+    def _ig_draft(self, draft_id: int, *statuses: str) -> dict | None:
         found = self.store.get_draft(draft_id)
-        return found[0] if found and found[1] == WAITING else None
+        return found[0] if found and found[1] in (statuses or (WAITING,)) else None
+
+    async def _ig_gone(self) -> None:
+        await self.notify("Bu rasm yoki video allaqachon joylangan yoki bekor qilingan.")
 
     async def _ig_file(self, draft_id: int, payload: dict) -> Path | None:
         path = self._ig_folder() / payload["file"]
@@ -172,43 +213,138 @@ class InstagramMixin:
     async def choose_instagram(self, draft_id: int, kind: str, caption: str = "") -> None:
         payload = self._ig_draft(draft_id)
         if not payload:
-            await self.notify("Bu rasm yoki video allaqachon joylangan yoki bekor qilingan.")
+            await self._ig_gone()
             return
-        path = await self._ig_file(draft_id, payload)
-        if not path:
+        if payload["stage"] == "ig_editing":
+            await self.notify("⏳ Video hali montaj qilinyapti, tayyor bo'lgach yuboraman.")
             return
+        if not await self._ig_file(draft_id, payload):
+            return
+        caption = caption or payload["caption"]
+        if len(caption) > ig.MAX_CAPTION:
+            await self.notify(f"⚠️ Post matni {ig.MAX_CAPTION} belgidan oshmasin (hozir {len(caption)}).")
+            return
+        payload.setdefault("original", payload["file"])  # yangilanishdan oldingi qoralama
+        payload.update(kind=kind, caption=caption)
+        self.store.update_draft(draft_id, payload)
+        if payload["is_video"] and not payload.get("edited") and montage.available():
+            payload = await self._ig_edit(draft_id, payload)
+            if not payload:
+                return
         if payload["is_video"]:
             problem = ig.check_video(kind, payload["duration"], payload["size"])
             if problem:
-                await self.notify(f"⚠️ {problem}")
+                payload.update(stage="ig_choose", at=datetime.now(UTC).isoformat())
+                self.store.update_draft(draft_id, payload)
+                now = f" Hozir {round(payload['duration'])} soniya." if payload["duration"] else ""
+                await self.notify(f"⚠️ {problem}{now}", buttons=self._ig_kind_buttons(draft_id))
                 return
-        payload.update(stage="ig_confirm", kind=kind, caption=caption or payload["caption"],
-                       at=datetime.now(UTC).isoformat())
-        if len(payload["caption"]) > ig.MAX_CAPTION:
-            await self.notify(f"⚠️ Post matni {ig.MAX_CAPTION} belgidan oshmasin (hozir {len(payload['caption'])}).")
+        await self._ig_ask(draft_id, payload)
+
+    async def _ig_edit(self, draft_id: int, payload: dict) -> dict | None:
+        """Montaj qilib, natijani egasiga ko'rsatadi. Shu orada bekor qilingan bo'lsa None."""
+        payload["stage"] = "ig_editing"
+        self.store.update_draft(draft_id, payload)
+        await self.notify("🎬 Videoni montaj qilyapman, tayyor bo'lgach tekshirish uchun yuboraman.",
+                          buttons=self._ig_cancel_button(draft_id))
+        src = self._ig_folder() / payload["original"]
+        dst = src.with_name(f"{src.stem}-montaj.mp4")
+        self._ig_edit_lock = self._ig_edit_lock or asyncio.Lock()
+        result, note = None, ""
+        try:
+            async with self._ig_edit_lock:  # server kuchsiz: bir vaqtda bitta video
+                if self._ig_draft(draft_id):
+                    result = await montage.edit(src, dst)
+        except montage.MontageError as e:
+            note = f"⚠️ {e} Video asl holida qoladi."
+        except Exception:  # noqa: BLE001
+            log.exception("Montaj qilinmadi")
+            note = "⚠️ Montaj qilib bo'lmadi, video asl holida qoladi."
+        payload = self._ig_draft(draft_id)
+        if not payload:
+            dst.unlink(missing_ok=True)
+            return None
+        payload.update(stage="ig_choose", edited=True)
+        if result:
+            payload.update(file=dst.name, size=dst.stat().st_size, duration=result.duration)
+            cut = round(result.cut_seconds)
+            note = (f"🎬 Montaj tayyor: {round(result.duration)} soniya, 9:16 vertikal"
+                    + (f", {cut} soniya jim joy kesildi." if cut else "."))
+        self.store.update_draft(draft_id, payload)
+        if result:
+            try:
+                await self._ig_send_video(dst, result.duration)
+            except Exception:  # noqa: BLE001
+                log.exception("Montaj qilingan video egasiga yuborilmadi")
+                note += "\n⚠️ Lekin videoni sizga yuborib bo'lmadi."
+        await self.notify(note)
+        return payload
+
+    async def _ig_send_video(self, path: Path, duration: float) -> None:
+        attributes = [DocumentAttributeVideo(duration=round(duration), w=montage.WIDTH, h=montage.HEIGHT,
+                                             supports_streaming=True)]
+        if self.bot:
+            await self.bot.send_file(self.owner_id, str(path), attributes=attributes, supports_streaming=True)
+        else:
+            await self.user.send_file("me", str(path), attributes=attributes, supports_streaming=True, caption="🤖")
+
+    async def use_original_video(self, draft_id: int) -> None:
+        payload = self._ig_draft(draft_id)
+        if not payload or payload["stage"] == "ig_editing" or not payload["kind"]:
+            await self._ig_gone()
             return
+        path = self._ig_folder() / payload["original"]
+        if path.exists():
+            payload.update(file=payload["original"], size=path.stat().st_size, edited=True)
+            try:
+                payload["duration"] = (await montage.probe(path)).duration
+            except montage.MontageError:
+                payload["duration"] = None
+            self.store.update_draft(draft_id, payload)
+        await self.choose_instagram(draft_id, payload["kind"])
+
+    async def _ig_ask(self, draft_id: int, payload: dict, note: str = "") -> None:
         try:
             _, username = await self.instagram.account()
         except ig.InstagramError as e:
             await self.notify(f"⚠️ {e}")
             return
+        kind, when = payload["kind"], payload.get("when")
+        if when and datetime.fromisoformat(when) <= datetime.now(UTC):
+            when, note = None, note or "⚠️ Aytilgan vaqt o'tib ketgan."
+        payload.update(stage="ig_confirm", when=when, at=datetime.now(UTC).isoformat())
         self.store.update_draft(draft_id, payload)
-        lines = [f"📸 Instagramga {LABEL[kind]}", "", f"👤 Akkaunt: @{username}",
-                 f"📎 {'Video' if payload['is_video'] else 'Rasm'}"
-                 + (" (Reels bo'lib chiqadi)" if payload["is_video"] and kind == "post" else "")]
+        lines = [note, ""] if note else []
+        lines += [f"📸 Instagramga {LABEL[kind]}", "", f"👤 Akkaunt: @{username}",
+                  f"📎 {'Video' if payload['is_video'] else 'Rasm'}"
+                  + (" (Reels bo'lib chiqadi)" if payload["is_video"] and kind == "post" else "")]
         if kind == "post":
             lines.append(f"💬 Matn: {payload['caption']}" if payload["caption"] else "💬 Matnsiz")
             lines.append("Matnni o'zgartirish: \"matn: yangi matn\"")
         elif payload["caption"]:
             lines.append("ℹ️ Storyga matn qo'shib bo'lmaydi, faqat o'zi joylanadi.")
-        lines += ["", "Hammaga ko'rinadi. Joylaymi? (ha / yo'q)"]
-        await self.notify("\n".join(lines), buttons=self._ig_buttons(draft_id))
+        lines.append(f"🕒 Vaqti: {self._send_text(when)}" if when else "🕒 Vaqti: tasdiqlashingiz bilan, darhol")
+        lines += ["", "Hammaga ko'rinadi. Tasdiqlaysizmi? (ha / yo'q)",
+                  "Boshqa vaqtga: \"ha, 18:00\" yoki \"ha, ertaga 9:00\""]
+        await self.notify("\n".join(lines), buttons=self._ig_buttons(draft_id, payload))
 
-    def _ig_buttons(self, draft_id: int):
+    def _ig_kind_buttons(self, draft_id: int):
         if not self.bot:
             return None
-        return [[Button.inline("❌ Bekor qilish", f"igcancel:{draft_id}"),
-                 Button.inline("✅ Joylash", f"igsend:{draft_id}")]]
+        return [[Button.inline("Story", f"igstory:{draft_id}"), Button.inline("Post", f"igpost:{draft_id}")],
+                [Button.inline("❌ Kerak emas", f"igcancel:{draft_id}")]]
+
+    def _ig_cancel_button(self, draft_id: int):
+        return [[Button.inline("❌ Bekor qilish", f"igcancel:{draft_id}")]] if self.bot else None
+
+    def _ig_buttons(self, draft_id: int, payload: dict):
+        if not self.bot:
+            return None
+        rows = [[Button.inline("❌ Bekor qilish", f"igcancel:{draft_id}"),
+                 Button.inline("✅ Tasdiqlash" if payload.get("when") else "✅ Hozir joylash", f"igsend:{draft_id}")]]
+        if payload["file"] != payload.get("original", payload["file"]):
+            rows.append([Button.inline("↩️ Montajsiz, asl video", f"igraw:{draft_id}")])
+        return rows
 
     async def _handle_instagram_text(self, text: str, yes: bool, no: bool) -> bool:
         """Oxirgi rasm yoki video haqidagi yozma javob."""
@@ -220,9 +356,14 @@ class InstagramMixin:
         draft_id, payload = drafts[-1]
         if datetime.now(UTC) - datetime.fromisoformat(payload["at"]) > REPLY_WINDOW:
             return False
+        now = datetime.now(self.s.tz)
         request = ig.parse_request(text)
         if request:
-            await self.choose_instagram(draft_id, *request)
+            when, caption = ig.split_when(request[1], now)
+            if when and payload["stage"] != "ig_editing":
+                payload["when"] = when.isoformat()
+                self.store.update_draft(draft_id, payload)
+            await self.choose_instagram(draft_id, request[0], caption)
             return True
         confirming = payload["stage"] == "ig_confirm"
         caption = ig.parse_caption(text)
@@ -231,36 +372,108 @@ class InstagramMixin:
             self.store.update_draft(draft_id, payload)
             await self.choose_instagram(draft_id, "post", caption)
             return True
-        # "ha" va "yo'q" eng oxirgi so'ralgan narsaga tegishli
+        # "ha", "yo'q" va vaqt eng oxirgi so'ralgan narsaga tegishli
         if (self.store.latest_pending_draft() or 0) > draft_id:
             return False
         if no:
             await self.cancel_instagram(draft_id)
             return True
-        if yes and confirming:
+        if not confirming:
+            return False
+        if yes:
+            await self.approve_instagram(draft_id)
+            return True
+        m = YES_AND.fullmatch(text)
+        answer = m["rest"] if m else text
+        when = ig.parse_when(answer, now)
+        if when:
+            await self.schedule_instagram(draft_id, when)
+            return True
+        if ig.is_now(answer):
             await self.publish_instagram(draft_id)
             return True
-        return False
+        return False  # "ha, kechqurun yettida" kabi gapni Claude tushunadi
 
     async def cancel_instagram(self, draft_id: int) -> None:
-        payload = self._ig_draft(draft_id)
+        payload = self._ig_draft(draft_id, WAITING, SCHEDULED)
         if not payload:
-            await self.notify("Bu rasm yoki video allaqachon joylangan yoki bekor qilingan.")
+            await self._ig_gone()
             return
         self.store.set_draft_status(draft_id, "cancelled")
-        (self._ig_folder() / payload["file"]).unlink(missing_ok=True)
+        self._ig_delete_files(payload)
         await self.notify("✖️ Instagramga joylanmaydi.")
+
+    # ------------------------------------------------------------------ vaqtida joylash
+    async def approve_instagram(self, draft_id: int) -> None:
+        """Egasi tasdiqladi: vaqt aytilgan bo'lsa o'sha paytda, aks holda hozir."""
+        payload = self._ig_draft(draft_id)
+        if not payload:
+            await self._ig_gone()
+        elif payload["stage"] == "ig_confirm" and payload.get("when"):
+            await self.schedule_instagram(draft_id, datetime.fromisoformat(payload["when"]))
+        else:
+            await self.publish_instagram(draft_id)
+
+    async def schedule_instagram(self, draft_id: int, when: datetime | None) -> None:
+        payload = self._ig_draft(draft_id, WAITING, SCHEDULED)
+        if not payload or payload["stage"] != "ig_confirm":
+            await self.notify("Rejalashtiriladigan tayyor rasm yoki video topilmadi.")
+            return
+        if when is None or when <= datetime.now(UTC):
+            # Vaqt noaniq yoki o'tgan: o'zimizcha hozir joylab yubormaymiz
+            await self.notify("Qaysi vaqtga joylashni aniq yozing, masalan: \"ertaga 18:00\". Bu vaqt o'tib ketmagan bo'lsin.")
+            return
+        payload["when"] = when.astimezone(UTC).isoformat()
+        self.store.update_draft(draft_id, payload)
+        self.store.set_draft_status(draft_id, SCHEDULED)
+        buttons = None
+        if self.bot:
+            buttons = [[Button.inline("❌ Bekor qilish", f"igcancel:{draft_id}"),
+                        Button.inline("✅ Hozir joylash", f"ignow:{draft_id}")]]
+        await self.notify(f"🕒 Rejalashtirildi: {LABEL[payload['kind']]} Instagramga "
+                          f"{self._send_text(payload['when'])} da joylanadi.", buttons=buttons)
+
+    async def instagram_schedule_tick(self) -> None:
+        now = datetime.now(UTC)
+        for draft_id, payload in self.store.pending_drafts(SCHEDULED):
+            when = datetime.fromisoformat(payload["when"])
+            if when > now:
+                continue
+            if now - when > LATE:
+                self.store.set_draft_status(draft_id, WAITING)
+                payload["when"] = None
+                self.store.update_draft(draft_id, payload)
+                await self._ig_ask(draft_id, payload, "⏸ Bot o'chiq bo'lgani uchun bu vaqtida joylanmadi.")
+                continue
+            await self.publish_instagram(draft_id)
+
+    def _instagram_pending_text(self) -> list[str]:
+        """Claude uchun: egasi "uni ertaga kechqurun 7 da joyla" desa, qaysi fayl haqidaligi."""
+        lines = []
+        for status in (WAITING, SCHEDULED):
+            for i, p in self.store.pending_drafts(status):
+                if p["stage"] != "ig_confirm":
+                    continue
+                if status == SCHEDULED:
+                    at = datetime.fromisoformat(p["when"]).astimezone(self.s.tz)
+                    state = f"tasdiqlangan, {at.strftime('%Y-%m-%d %H:%M')} da joylanadi"
+                elif datetime.now(UTC) - datetime.fromisoformat(p["at"]) < KEEP_FILES:
+                    state = "egasining tasdig'ini kutmoqda"
+                else:
+                    continue
+                lines.append(f"Instagram {i} ({LABEL[p['kind']]}, {state}). Matni: {p['caption'][:200] or '(yo`q)'}")
+        return lines
 
     # ------------------------------------------------------------------ joylash
     async def publish_instagram(self, draft_id: int) -> None:
-        payload = self._ig_draft(draft_id)
+        payload = self._ig_draft(draft_id, WAITING, SCHEDULED)
         if not payload:
-            await self.notify("Bu rasm yoki video allaqachon joylangan yoki bekor qilingan.")
+            await self._ig_gone()
             return
         if payload["stage"] != "ig_confirm":
             return
         # Birinchi await'dan oldin: tugma ikki marta bosilsa ham bir marta joylanadi
-        self.store.set_draft_status(draft_id, "publishing")
+        self.store.set_draft_status(draft_id, PUBLISHING)
         label = LABEL[payload["kind"]]
         try:
             path = await self._ig_file(draft_id, payload)
@@ -279,11 +492,14 @@ class InstagramMixin:
                 await self.notify(f"⚠️ {reason} {label.capitalize()} chiqqan bo'lishi mumkin: avval Instagramni "
                                   "tekshiring, chiqmagan bo'lsa faylni qayta yuboring.")
                 return
+            payload.update(when=None, at=datetime.now(UTC).isoformat())
+            self.store.update_draft(draft_id, payload)
             self.store.set_draft_status(draft_id, WAITING)
-            await self.notify(f"⚠️ {label.capitalize()} joylanmadi. {reason}", buttons=self._ig_buttons(draft_id))
+            await self.notify(f"⚠️ {label.capitalize()} joylanmadi. {reason}",
+                              buttons=self._ig_buttons(draft_id, payload))
             return
         self.store.set_draft_status(draft_id, "published")
-        path.unlink(missing_ok=True)
+        self._ig_delete_files(payload)
         await self.notify(f"✅ Instagramga {label} joylandi" + (f"\n{link}" if link else ""))
 
     async def _ig_upload(self, path: Path, payload: dict) -> str | None:

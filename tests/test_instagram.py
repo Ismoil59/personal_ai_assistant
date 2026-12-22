@@ -10,6 +10,7 @@ import httpx
 import pytest
 from PIL import Image
 
+from assistant import ig_posting
 from assistant import instagram as ig
 from tests.test_pipeline import make
 
@@ -69,10 +70,13 @@ class FakeMeta:
 
 class FakeBot:
     def __init__(self):
-        self.sent = []
+        self.sent, self.files = [], []
 
     async def send_message(self, peer, text, buttons=None):
         self.sent.append((text, buttons))
+
+    async def send_file(self, peer, path, **kw):
+        self.files.append((path, kw))
 
 
 def message(data=None, text="", mime="image/jpeg", photo=True, duration=None, grouped=None):
@@ -87,7 +91,8 @@ def message(data=None, text="", mime="image/jpeg", photo=True, duration=None, gr
 
 
 @pytest.fixture
-def bot(tmp_path):
+def bot(tmp_path, monkeypatch):
+    monkeypatch.setattr(ig_posting.montage, "available", lambda: False)  # montaj test_montage.py da
     a = make(tmp_path)
     a.s = dataclasses.replace(a.s, instagram_token="IG-old-token", media_port=0)
     a.bot, a.meta, a.commands = FakeBot(), FakeMeta(), []
