@@ -46,7 +46,7 @@ class InstagramMixin:
         if not self.s.instagram_token:
             return
         self.instagram = ig.InstagramClient(self._stored_token(), username=self.s.instagram_username)
-        self.ig_server = ig.MediaServer(self.s.media_port)
+        self.ig_server = self.ig_server or ig.MediaServer(self.s.media_port)
 
     def _start_instagram(self) -> None:
         if not self.instagram:

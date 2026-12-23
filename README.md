@@ -176,6 +176,30 @@ yo'llarni moslang, `/etc/systemd/system/` ga nusxalang va `sudo systemctl enable
 5. Birinchi deploy muvaffaqiyatli bo'lgach, servisga **Volume** qo'shing va uni `/app/data` ga ulang.
    Busiz har deployda xotira, vazifalar va eslatmalar o'chib ketadi.
 
+### Bitta bot, bir nechta akkaunt
+
+Har bir odam uchun alohida bot va servis kerak emas. Bitta servis ichida har kimning o'z bo'limi bo'ladi: botga kim yozsa,
+bot o'sha odamning akkauntidan ishlaydi va faqat uning vazifalarini ko'rsatadi. Notanish odamga javob bermaydi.
+
+1. Asosiy akkaunt sozlamalari o'z holicha qoladi. Ustiga `EXTRA_ACCOUNTS=ramziddin` qo'shing (bir nechta bo'lsa vergul bilan).
+2. Yangi odam rozi bo'lishi va **kodni o'zi kiritishi** kerak. `.env` ga `EXTRA_ACCOUNTS=ramziddin` va
+   `RAMZIDDIN__TELEGRAM_PHONE` ni yozib, `python -m assistant.session_string ramziddin` ni ishga tushiring.
+3. Serverga `RAMZIDDIN__TELEGRAM_PHONE` va `RAMZIDDIN__TELEGRAM_SESSION` ni qo'ying va deploy qiling.
+
+- Istalgan sozlamani bitta odam uchun shunday o'zgartirasiz: `RAMZIDDIN__MORNING_BRIEF=false`. Yozilmagani umumiydan olinadi,
+  shu jumladan Claude, Gemini va ElevenLabs kalitlari va `ELEVENLABS_VOICE_ID` (bot unga shu ovozda javob beradi).
+- Telefon, seans, Instagram, iCloud va ertalabki xabardagi ism hech qachon umumiydan olinmaydi.
+- Qo'shimcha akkaunt tasdiq rejimida boshlaydi (`AUTO_REPLY=preview`, `SEND_POLICY=confirm`, `AUTO_SEND_MINUTES=0`),
+  asosiysi avtomatik bo'lsa ham. Avtomatik qilish uchun: `RAMZIDDIN__AUTO_REPLY=auto`.
+- Ma'lumotlari `DATA_DIR/ramziddin` papkasida turadi (Railway'da `/app/data/ramziddin`).
+- Bitta akkauntning seansi bekor bo'lsa, faqat o'sha to'xtaydi va bot egasiga aytadi. Qolganlari ishlayveradi.
+- Seans qaysi raqamniki ekani tekshiriladi: `TELEGRAM_PHONE` ga mos kelmasa, akkaunt ulanmaydi.
+- Shu botdagi odamlar bir-biriga yozsa, avto-javob ishlamaydi, aks holda ikki bot cheksiz yozishib qoladi.
+
+> ⚠️ **Alohida servisdan ko'chirishda** avval eski servisni to'xtating, keyin yangisini yoqing. Bitta seans bir vaqtda ikki
+> joyda ishlasa, Telegram uni bekor qiladi. Eski servisning Volume'idagi ma'lumotlar o'zi ko'chmaydi: ularni yangi
+> servisdagi `/app/data/ramziddin` ga nusxalash kerak.
+
 ### Instagramni ulash
 
 1. Meta ilovasida post joylash ruxsati bor token oling. Ikkala tur ham ishlaydi: **Unified login** (`EAA...`,
@@ -254,6 +278,7 @@ turishi kerak (yuqoridagi variantlar). Claude esa dastur ichida API orqali "miya
 | `INSTAGRAM_USERNAME` | bo'sh | Tokenda bir nechta Instagram akkaunt bo'lsa, qaysi biriga joylansin |
 | `MONTAGE_MUSIC` | `on` | Video montajiga ElevenLabs musiqasini qo'shish (kredit sarflaydi) |
 | `PUBLIC_BASE_URL`, `PORT` | avtomatik, `8080` | Instagram faylni oladigan ochiq manzil (Railway domeni o'zi aniqlanadi) va port |
+| `EXTRA_ACCOUNTS` | bo'sh | Shu botdan foydalanadigan qo'shimcha akkauntlar nomi (yuqorida "Bitta bot, bir nechta akkaunt") |
 | `MAX_FILES_PER_SUMMARY` | `5` | Fayl agenti bir so'rovda ko'pi bilan nechta fayl o'qisin |
 
 ## Xavfsizlik va ogohlantirishlar
