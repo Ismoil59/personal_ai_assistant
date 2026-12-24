@@ -2,6 +2,8 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
+
 from assistant import app
 from assistant.config import load_settings
 
@@ -17,7 +19,7 @@ def test_start_registers_handlers_for_owner_only(tmp_path, monkeypatch):
         clients = []
 
         def make(*_a, **_k):
-            c = MagicMock(start=AsyncMock(), send_message=AsyncMock())
+            c = MagicMock(start=AsyncMock(), connect=AsyncMock(), send_message=AsyncMock())
             c.get_me = AsyncMock(return_value=SimpleNamespace(id=42, username="b"))
             clients.append(c)
             return c
@@ -35,3 +37,19 @@ def test_start_registers_handlers_for_owner_only(tmp_path, monkeypatch):
         bot.send_message.assert_awaited_once()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("terminal", [False, True])
+def test_code_is_requested_only_in_a_terminal(monkeypatch, terminal):
+    """Serverda bekor qilingan seans egasiga qayta-qayta kod yubortirmasin."""
+    monkeypatch.setattr(app.sys, "stdin", SimpleNamespace(isatty=lambda: terminal))
+    a = app.Assistant.__new__(app.Assistant)
+    a.s = SimpleNamespace(phone="+1")
+    a.user = MagicMock(start=AsyncMock(), connect=AsyncMock(), get_me=AsyncMock(return_value=None))
+    if terminal:
+        asyncio.run(a._connect_user())
+        a.user.start.assert_awaited_once()
+    else:
+        with pytest.raises(app.AccountError):
+            asyncio.run(a._connect_user())
+        a.user.start.assert_not_awaited()

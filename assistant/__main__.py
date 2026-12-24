@@ -3,7 +3,7 @@ import logging
 
 from . import redaction
 from .accounts import Accounts
-from .app import Assistant
+from .app import AccountError, Assistant
 from .config import extra_accounts, load_accounts
 from .logctx import AccountFilter
 
@@ -16,7 +16,10 @@ async def _run() -> None:
     if extra_accounts():
         await Accounts(accounts).run_forever()
     else:
-        await Assistant(accounts[0]).run_forever()
+        try:
+            await Assistant(accounts[0]).run_forever()
+        except AccountError as e:
+            raise SystemExit(str(e)) from None
 
 
 def main() -> None:
