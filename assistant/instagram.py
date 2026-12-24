@@ -184,6 +184,8 @@ class MediaServer:
         self._httpd: ThreadingHTTPServer | None = None
 
     def start(self) -> None:
+        if self._httpd:
+            return  # bitta server hamma akkauntga xizmat qiladi
         files = self._files
 
         class Handler(BaseHTTPRequestHandler):

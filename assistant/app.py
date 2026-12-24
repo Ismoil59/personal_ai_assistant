@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from telethon import Button, TelegramClient, events, utils
 from telethon.tl.custom import Message
+from telethon.errors import RPCError
 from telethon.sessions import StringSession
 
 from . import files as filesmod
@@ -22,8 +23,10 @@ from .context import ContextAgent
 from .db import Store, Task, compute_remind_at
 from .directory import Candidate, Directory
 from .gemini import GeminiSTT
+from .logctx import current_account
 from .icloud import CalDav, CalendarAuthError, CalendarError, CalendarSync
 from .ig_posting import InstagramMixin
+from .instagram import MediaServer
 from .autoreply import AutoReplyMixin
 from .morning import MorningMixin
 from .claude_cli import ClaudeCLI
@@ -57,12 +60,25 @@ def _norm(text: str) -> str:
     return low.strip(" .,!?…") or low
 
 
+class AccountError(RuntimeError):
+    """Akkauntni ulab bo'lmaydi va qayta urinish foyda bermaydi: egasi yangi seans olishi kerak."""
+
+
 class Assistant(InstagramMixin, MorningMixin, AutoReplyMixin):
-    def __init__(self, settings: Settings):
+    # Bitta botdan foydalanayotgan, hozir ulangan akkauntlar: Telegram id -> akkaunt nomi
+    online: dict[int, str] = {}
+    shared_bot = False
+
+    def __init__(self, settings: Settings, *, bot: TelegramClient | None = None,
+                 media: MediaServer | None = None, online: dict[int, str] | None = None):
+        """bot berilsa, u ulangan va boshqa akkauntlar bilan umumiy (accounts.py)."""
         self.s = settings
+        self.shared_bot = bot is not None
+        self.ig_server = media
+        self.online = {} if online is None else online
         session = StringSession(settings.telegram_session) if settings.telegram_session else settings.session_path
         self.user = TelegramClient(session, settings.api_id, settings.api_hash)
-        self.bot = (
+        self.bot = bot or (
             TelegramClient(settings.bot_session_path, settings.api_id, settings.api_hash)
             if settings.bot_token
             else None
@@ -109,26 +125,30 @@ class Assistant(InstagramMixin, MorningMixin, AutoReplyMixin):
         self.owner_name: str = ""
         self.bot_username: str | None = None
         self._profile_lock = asyncio.Lock()
+        self._background: list[asyncio.Task] = []
         self.prayer = pr.PrayerTimes(settings.tz)
         self._init_autoreply()
         self._init_instagram()
 
     # ------------------------------------------------------------------ lifecycle
     async def start(self) -> None:
-        await self.user.start(phone=self.s.phone)
-        me = await self.user.get_me()
+        me = await self._connect_user()
         self.owner_id = me.id
         self.owner_name = utils.get_display_name(me)
         log.info("Userbot ulandi: %s (%s)", self.owner_name, self.owner_id)
 
         if self.bot:
-            await self.bot.start(bot_token=self.s.bot_token)
+            if not self.shared_bot:
+                await self.bot.start(bot_token=self.s.bot_token)
             bot_me = await self.bot.get_me()
             self.bot_username = bot_me.username
             self._bot_id = bot_me.id
             log.info("Boshqaruv boti: @%s — botga /start yozing", bot_me.username)
-            self.bot.add_event_handler(self._on_bot_message, events.NewMessage(from_users=self.owner_id))
-            self.bot.add_event_handler(self._on_bot_callback, events.CallbackQuery(func=lambda e: e.sender_id == self.owner_id))
+            # Umumiy botda har bir akkaunt faqat o'z egasining bot bilan shaxsiy chatini eshitadi
+            self.bot.add_event_handler(self._on_bot_message, events.NewMessage(
+                from_users=self.owner_id, func=lambda e: not self.shared_bot or e.is_private))
+            self.bot.add_event_handler(self._on_bot_callback, events.CallbackQuery(
+                func=lambda e: e.sender_id == self.owner_id and (not self.shared_bot or e.is_private)))
         else:
             self.user.add_event_handler(self._on_saved_message, events.NewMessage(chats="me"))
             log.info("Boshqaruv: Saved Messages (Saqlangan xabarlar)")
@@ -143,7 +163,7 @@ class Assistant(InstagramMixin, MorningMixin, AutoReplyMixin):
         if self.s.track_completion:
             self.user.add_event_handler(self._on_worker_message, events.NewMessage(incoming=True))
             # Dastur o'chiq paytida kelgan javoblar
-            self._startup_check = asyncio.create_task(self._check_all_replies())
+            self._background.append(asyncio.create_task(self._check_all_replies()))
             self.scheduler.add_job(self.overdue_tick, "interval", minutes=5)
 
         self.scheduler.add_job(self.recurrence_tick, "interval", seconds=30, next_run_time=datetime.now(self.s.tz))
@@ -163,27 +183,74 @@ class Assistant(InstagramMixin, MorningMixin, AutoReplyMixin):
             self.scheduler.add_job(self.prayer_tick, "interval", seconds=30, next_run_time=datetime.now(self.s.tz))
         self._start_instagram()
         self.scheduler.start()
-        asyncio.create_task(self.backfill_memory())
-        asyncio.create_task(self._style_samples_safe())
+        self._background += [asyncio.create_task(self.backfill_memory()),
+                             asyncio.create_task(self._style_samples_safe())]
         self.scheduler.add_job(self._style_samples_safe, "interval", hours=24)
         # Button.clear(): eski botdan qolgan pastki tugmalar (reply keyboard) olib tashlanadi
-        await self.notify("Yordamchi ishga tushdi. Vazifa yoki savolingizni matn yoki ovozli xabar bilan yuboring.",
-                          buttons=Button.clear())
+        try:
+            await self.notify("Yordamchi ishga tushdi. Vazifa yoki savolingizni matn yoki ovozli xabar bilan yuboring.",
+                              buttons=Button.clear())
+        except (ValueError, RPCError):
+            if not self.shared_bot:
+                raise
+            await self._press_start()
+
+    async def _connect_user(self):
+        if not self.shared_bot:
+            await self.user.start(phone=self.s.phone)
+            return await self.user.get_me()
+        # Bitta akkaunt terminalda kod so'rab, qolganlarini to'xtatib qo'ymasin
+        await self.user.connect()
+        me = await self.user.get_me()
+        if me is None:
+            raise AccountError("Telegram seansi yo'q yoki bekor qilingan")
+        phone = utils.parse_phone(self.s.phone)
+        if me.phone and phone and me.phone != phone:
+            # Aks holda bir odamning vazifalari va xotirasi boshqasining akkauntiga aralashadi
+            raise AccountError("TELEGRAM_SESSION boshqa raqamniki, TELEGRAM_PHONE ga mos emas")
+        if me.id in self.online:
+            raise AccountError("bu Telegram akkaunti allaqachon ulangan")
+        self.online[me.id] = self.s.account
+        # Seans keyin uzilib qolsa, bot kimga xabar berishni bilishi uchun
+        self.store.set_value("owner_id", str(me.id))
+        self.store.set_value("session_error", "")
+        return me
+
+    async def _press_start(self) -> None:
+        """Bot o'ziga hali yozmagan odamga yoza olmaydi, shuning uchun egasining akkauntidan /start bosamiz."""
+        try:
+            await self.user.send_message(self.bot_username, "/start")
+        except (ValueError, RPCError):
+            log.warning("Bot egasiga yoza olmayapti. Egasi botni ochib /start bossin.")
 
     async def run_forever(self) -> None:
-        await self.start()
         try:
+            await self.start()
             await self.user.run_until_disconnected()
         finally:
+            await self.close()
+
+    async def close(self) -> None:
+        if self.scheduler.running:
             self.scheduler.shutdown(wait=False)
-            await self.voice.close()
-            if self.stt is not self.voice:
-                await self.stt.close()
-            if self.calendar:
-                await self.calendar.dav.close()
-            if self.instagram:
+        for task in (*self._background, *self._ar_tasks.values(), *self._reply_checks.values()):
+            task.cancel()
+        if self.shared_bot:
+            self.bot.remove_event_handler(self._on_bot_message)
+            self.bot.remove_event_handler(self._on_bot_callback)
+            if self.online.get(self.owner_id) == self.s.account:
+                del self.online[self.owner_id]
+        await self.user.disconnect()
+        await self.voice.close()
+        if self.stt is not self.voice:
+            await self.stt.close()
+        if self.calendar:
+            await self.calendar.dav.close()
+        if self.instagram:
+            if not self.shared_bot:
                 self.ig_server.stop()
-                await self.instagram.close()
+            await self.instagram.close()
+        self.store.conn.close()
 
     # ------------------------------------------------------------------ control channel
     async def notify(self, text: str, buttons=None) -> None:
@@ -198,6 +265,7 @@ class Assistant(InstagramMixin, MorningMixin, AutoReplyMixin):
                 await self.user.send_message("me", BOT_MARK + part)
 
     async def _on_bot_message(self, event: events.NewMessage.Event) -> None:
+        current_account.set(self.s.account)
         if event.raw_text and event.raw_text.strip() == "/start":
             await event.reply("Salom! Men sizning yordamchingizman. Vazifa yoki savolingizni yuboring.\n\n"
                               "Buyruqlar: /holat, /ertalab, /pauza, /davom, /profil", buttons=Button.clear())
@@ -210,6 +278,7 @@ class Assistant(InstagramMixin, MorningMixin, AutoReplyMixin):
         await self._handle_owner_message(event.message)
 
     async def _on_bot_callback(self, event: events.CallbackQuery.Event) -> None:
+        current_account.set(self.s.account)
         data = event.data.decode()
         await event.answer()
         try:

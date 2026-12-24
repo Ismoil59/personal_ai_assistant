@@ -192,6 +192,8 @@ class AutoReplyMixin:
             return
         if getattr(sender, "verified", False) or getattr(sender, "support", False) or sender.id == 777000:
             return  # Telegram xizmat xabarlari
+        if sender.id in self.online:
+            return  # u ham shu yordamchida: ikki avto-javob bir-biriga cheksiz yozishmasin
         chat = event.chat_id
         old = self._ar_tasks.pop(chat, None)
         if old:

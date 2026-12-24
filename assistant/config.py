@@ -1,25 +1,79 @@
 from __future__ import annotations
 
+import logging
 import os
+import re
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import date, time
 from pathlib import Path
+from typing import Mapping
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 
 from .instagram import clean_token
 
+log = logging.getLogger(__name__)
+
+MAIN_ACCOUNT = "asosiy"  # old qo'shimchasiz o'zgaruvchilardagi akkaunt
+# Shaxsiy qiymatlar: qo'shimcha akkaunt ularni asosiy akkauntdan hech qachon meros olmaydi
+PERSONAL = {
+    "TELEGRAM_PHONE", "TELEGRAM_SESSION", "DATA_DIR", "INSTAGRAM_ACCESS_TOKEN", "INSTAGRAM_USERNAME",
+    "ICLOUD_EMAIL", "ICLOUD_APP_PASSWORD", "MORNING_BRIEF_NAME",
+}
+# Asosiy akkauntdagi avtomatik rejim yangi odamga o'tib qolmasin: u faqat RAMZIDDIN__... bilan ochiq yoqiladi
+EXTRA_DEFAULTS = {"AUTO_REPLY": "preview", "SEND_POLICY": "confirm", "AUTO_SEND_MINUTES": "0"}
+# Bot va port hammaga bitta
+COMMON_ONLY = ("TELEGRAM_BOT_TOKEN", "PORT")
+
+_ENV: ContextVar[Mapping[str, str] | None] = ContextVar("account_env", default=None)
+
+
+def _getenv(name: str) -> str | None:
+    env = _ENV.get()
+    return (os.environ if env is None else env).get(name)
+
+
+def extra_accounts() -> list[str]:
+    """EXTRA_ACCOUNTS=ramziddin,ali -> bitta botdan foydalanadigan qo'shimcha akkauntlar."""
+    names = [x.strip().lower() for x in (os.getenv("EXTRA_ACCOUNTS") or "").split(",") if x.strip()]
+    for name in names:
+        if not re.fullmatch(r"[a-z][a-z0-9]*(_[a-z0-9]+)*", name) or name == MAIN_ACCOUNT:
+            raise SystemExit(f"EXTRA_ACCOUNTS dagi nom noto'g'ri: {name}. Lotin harflari va raqam, masalan ramziddin")
+    if len(set(names)) != len(names):
+        raise SystemExit("EXTRA_ACCOUNTS da bir nom ikki marta yozilgan")
+    return names
+
+
+def _account_env(name: str) -> dict[str, str]:
+    """Umumiy o'zgaruvchilar ustiga RAMZIDDIN__AUTO_REPLY kabi shu akkauntniki qo'yiladi."""
+    prefix = f"{name.upper()}__"
+    env = {k: v for k, v in os.environ.items() if k not in PERSONAL}
+    env.update(EXTRA_DEFAULTS)
+    env["DATA_DIR"] = str(Path(os.getenv("DATA_DIR") or "./data") / name)
+    own = {k[len(prefix):]: v for k, v in os.environ.items() if k.startswith(prefix)}
+    for key in COMMON_ONLY:
+        if key in own:
+            raise SystemExit(f"{prefix}{key} kerak emas: {key} hamma akkauntga bitta")
+    # Bo'sh qoldirilgan qiymat xavfsiz standartni bekor qilmasin
+    own = {k: v for k, v in own.items() if v.strip() or k not in {*EXTRA_DEFAULTS, "DATA_DIR"}}
+    env.update(own)
+    if "auto" in (env["AUTO_REPLY"].strip().lower(), env["SEND_POLICY"].strip().lower()) and "AUTO_SEND_MINUTES" not in own:
+        # Avtomatik rejimda 0 "darhol yubor" degani: bekor qilishga vaqt qolsin
+        env["AUTO_SEND_MINUTES"] = os.getenv("AUTO_SEND_MINUTES") or "1"
+    return env
+
 
 def _bool(name: str, default: bool) -> bool:
-    raw = os.getenv(name)
+    raw = _getenv(name)
     if raw is None or raw.strip() == "":
         return default
     return raw.strip().lower() in {"1", "true", "yes", "ha", "on"}
 
 
 def _oauth_token() -> str | None:
-    token = (os.getenv("CLAUDE_CODE_OAUTH_TOKEN") or "").strip()
+    token = (_getenv("CLAUDE_CODE_OAUTH_TOKEN") or "").strip()
     if not token:
         return None  # kompyuterdagi `claude` login ishlatiladi
     if token.startswith("sk-ant-api"):
@@ -30,14 +84,14 @@ def _oauth_token() -> str | None:
 
 
 def _choice(name: str, default: str, allowed: set[str]) -> str:
-    value = (os.getenv(name) or default).strip().lower()
+    value = (_getenv(name) or default).strip().lower()
     if value not in allowed:
         raise SystemExit(f"{name} faqat {', '.join(sorted(allowed))} bo'lishi mumkin")
     return value
 
 
 def _date(name: str) -> date | None:
-    raw = (os.getenv(name) or "").strip()
+    raw = (_getenv(name) or "").strip()
     if not raw:
         return None
     try:
@@ -48,7 +102,7 @@ def _date(name: str) -> date | None:
 
 def _prayer_list() -> tuple[str, ...]:
     allowed = ("bomdod", "peshin", "asr", "shom", "xufton")
-    raw = os.getenv("PRAYER_LIST")
+    raw = _getenv("PRAYER_LIST")
     if raw is None or not raw.strip():
         return allowed
     names = tuple(x.strip().lower() for x in raw.split(",") if x.strip())
@@ -59,21 +113,21 @@ def _prayer_list() -> tuple[str, ...]:
 
 
 def _time(name: str, default: str) -> time:
-    raw = (os.getenv(name) or default).strip()
+    raw = (_getenv(name) or default).strip()
     hh, mm = raw.split(":")
     return time(int(hh), int(mm))
 
 
 def _public_base_url() -> str | None:
     """PUBLIC_BASE_URL yoki Railway bergan domen."""
-    url = (os.getenv("PUBLIC_BASE_URL") or os.getenv("RAILWAY_PUBLIC_DOMAIN") or "").strip().rstrip("/")
+    url = (_getenv("PUBLIC_BASE_URL") or _getenv("RAILWAY_PUBLIC_DOMAIN") or "").strip().rstrip("/")
     if not url:
         return None
     return url if url.startswith(("https://", "http://")) else f"https://{url}"
 
 
 def _required(name: str) -> str:
-    value = (os.getenv(name) or "").strip()
+    value = (_getenv(name) or "").strip()
     if not value:
         raise SystemExit(f".env faylida {name} ko'rsatilmagan")
     return value
@@ -84,7 +138,7 @@ class Settings:
     api_id: int
     api_hash: str
     phone: str
-    bot_token: str | None
+    bot_token: str | None = field(repr=False)
 
     anthropic_api_key: str | None
     claude_model: str
@@ -158,6 +212,7 @@ class Settings:
     montage_music: bool = True  # montajga ElevenLabs musiqasi (kredit sarflaydi)
     public_base_url: str | None = None  # Meta faylni shu manzildan oladi
     media_port: int = 8080
+    account: str = MAIN_ACCOUNT
 
     @property
     def db_path(self) -> Path:
@@ -172,91 +227,129 @@ class Settings:
         return str(self.data_dir / "controlbot")
 
 
-def load_settings(env_file: str | None = None) -> Settings:
+def load_settings(env_file: str | None = None, account: str | None = None) -> Settings:
+    """account=None: asosiy akkaunt; aks holda EXTRA_ACCOUNTS dagi nom."""
     load_dotenv(env_file)
-    data_dir = Path(os.getenv("DATA_DIR") or "./data")
+    if account in (None, MAIN_ACCOUNT):
+        return _read_settings(MAIN_ACCOUNT)
+    if account not in extra_accounts():
+        raise SystemExit(f"EXTRA_ACCOUNTS da {account} yo'q")
+    token = _ENV.set(_account_env(account))
+    try:
+        return _read_settings(account)
+    finally:
+        _ENV.reset(token)
+
+
+def load_accounts(env_file: str | None = None) -> list[Settings]:
+    """Asosiy va qo'shimcha akkauntlar. Qo'shimcha akkauntning xatosi qolganlarini to'xtatmaydi."""
+    accounts = [load_settings(env_file)]
+    for name in extra_accounts():
+        try:
+            s = load_settings(env_file, name)
+            for other in accounts:
+                _check_separate(s, other)
+        except (SystemExit, ValueError) as e:
+            log.error("%s akkaunti o'tkazib yuborildi: %s", name, e)
+            continue
+        accounts.append(s)
+    return accounts
+
+
+def _check_separate(a: Settings, b: Settings) -> None:
+    if a.telegram_session and a.telegram_session == b.telegram_session:
+        raise ValueError(f"TELEGRAM_SESSION {b.account} akkauntiniki bilan bir xil")
+    if re.sub(r"\D", "", a.phone) == re.sub(r"\D", "", b.phone):
+        raise ValueError(f"TELEGRAM_PHONE {b.account} akkauntiniki bilan bir xil")
+    if a.data_dir.resolve() == b.data_dir.resolve():
+        raise ValueError(f"DATA_DIR {b.account} akkauntiniki bilan bir xil, ma'lumotlar aralashib ketadi")
+
+
+def _read_settings(account: str) -> Settings:
+    data_dir = Path(_getenv("DATA_DIR") or "./data")
     data_dir.mkdir(parents=True, exist_ok=True)
-    send_policy = (os.getenv("SEND_POLICY") or "auto").strip().lower()
+    send_policy = (_getenv("SEND_POLICY") or "auto").strip().lower()
     if send_policy not in {"confirm", "auto"}:
         raise SystemExit("SEND_POLICY faqat 'confirm' yoki 'auto' bo'lishi mumkin")
-    icloud = [(os.getenv(k) or "").strip() for k in ("ICLOUD_EMAIL", "ICLOUD_APP_PASSWORD")]
+    icloud = [(_getenv(k) or "").strip() for k in ("ICLOUD_EMAIL", "ICLOUD_APP_PASSWORD")]
     # Kalendar hozircha o'chiq: faqat CALENDAR=on bo'lsa ulanadi
     if icloud[0].lower() == "off" or not _bool("CALENDAR", False):
         icloud = ["", ""]
-    stt_second = (os.getenv("ELEVENLABS_STT_SECOND_MODEL") or "scribe_v2").strip().lower()
-    stt_lang = (os.getenv("ELEVENLABS_STT_LANGUAGE") or "uz").strip().lower()
-    gemini_key = (os.getenv("GEMINI_API_KEY") or "").strip() or None
-    stt_provider = (os.getenv("STT_PROVIDER") or ("gemini" if gemini_key else "elevenlabs")).strip().lower()
+    stt_second = (_getenv("ELEVENLABS_STT_SECOND_MODEL") or "scribe_v2").strip().lower()
+    stt_lang = (_getenv("ELEVENLABS_STT_LANGUAGE") or "uz").strip().lower()
+    gemini_key = (_getenv("GEMINI_API_KEY") or "").strip() or None
+    stt_provider = (_getenv("STT_PROVIDER") or ("gemini" if gemini_key else "elevenlabs")).strip().lower()
     if stt_provider not in {"gemini", "elevenlabs"}:
         raise SystemExit("STT_PROVIDER faqat 'gemini' yoki 'elevenlabs' bo'lishi mumkin")
     if stt_provider == "gemini" and not gemini_key:
         raise SystemExit("STT_PROVIDER=gemini uchun .env da GEMINI_API_KEY kerak")
     claude_backend = _choice("CLAUDE_BACKEND", "api", {"api", "cli"})
     return Settings(
+        account=account,
         api_id=int(_required("TELEGRAM_API_ID")),
         api_hash=_required("TELEGRAM_API_HASH"),
         phone=_required("TELEGRAM_PHONE"),
-        bot_token=(os.getenv("TELEGRAM_BOT_TOKEN") or "").strip() or None,
-        telegram_session=(os.getenv("TELEGRAM_SESSION") or "").strip() or None,
+        bot_token=(_getenv("TELEGRAM_BOT_TOKEN") or "").strip() or None,
+        telegram_session=(_getenv("TELEGRAM_SESSION") or "").strip() or None,
         anthropic_api_key=None if claude_backend == "cli" else _required("ANTHROPIC_API_KEY"),
         claude_backend=claude_backend,
-        claude_bin=(os.getenv("CLAUDE_BIN") or "").strip() or None,
+        claude_bin=(_getenv("CLAUDE_BIN") or "").strip() or None,
         claude_oauth_token=_oauth_token(),
-        claude_timeout=max(10, int(os.getenv("CLAUDE_TIMEOUT_SECONDS") or 180)),
-        claude_model=(os.getenv("CLAUDE_MODEL") or "claude-opus-5-5").strip(),
-        claude_effort=(os.getenv("CLAUDE_EFFORT") or "medium").strip(),
+        claude_timeout=max(10, int(_getenv("CLAUDE_TIMEOUT_SECONDS") or 180)),
+        claude_model=(_getenv("CLAUDE_MODEL") or "claude-opus-5-5").strip(),
+        claude_effort=(_getenv("CLAUDE_EFFORT") or "medium").strip(),
         elevenlabs_api_key=_required("ELEVENLABS_API_KEY"),
-        elevenlabs_voice_id=(os.getenv("ELEVENLABS_VOICE_ID") or "").strip() or None,
-        elevenlabs_tts_model=(os.getenv("ELEVENLABS_TTS_MODEL") or "eleven_v3").strip(),
-        elevenlabs_stt_model=(os.getenv("ELEVENLABS_STT_MODEL") or "scribe_v3").strip(),
-        tz=ZoneInfo((os.getenv("TIMEZONE") or "Asia/Tashkent").strip()),
+        elevenlabs_voice_id=(_getenv("ELEVENLABS_VOICE_ID") or "").strip() or None,
+        elevenlabs_tts_model=(_getenv("ELEVENLABS_TTS_MODEL") or "eleven_v3").strip(),
+        elevenlabs_stt_model=(_getenv("ELEVENLABS_STT_MODEL") or "scribe_v3").strip(),
+        tz=ZoneInfo((_getenv("TIMEZONE") or "Asia/Tashkent").strip()),
         morning_time=_time("MORNING_REMINDER_TIME", "08:00"),
         digest_time=_time("DAILY_DIGEST_TIME", "21:00"),
-        remind_before_minutes=int(os.getenv("REMIND_BEFORE_MINUTES") or 10),
+        remind_before_minutes=int(_getenv("REMIND_BEFORE_MINUTES") or 10),
         send_policy=send_policy,
         remind_assignees=_bool("REMIND_ASSIGNEES", True),
         worker_tasks_command=_bool("WORKER_TASKS_COMMAND", True),
-        default_language=(os.getenv("DEFAULT_LANGUAGE") or "uz").strip(),
+        default_language=(_getenv("DEFAULT_LANGUAGE") or "uz").strip(),
         data_dir=data_dir,
         elevenlabs_stt_language=None if stt_lang == "auto" else stt_lang,
         elevenlabs_stt_second_model=None if stt_second == "off" else stt_second,
         share_chat_names=_bool("SHARE_CHAT_NAMES", True),
         track_completion=_bool("TRACK_COMPLETION", True),
-        weekly_report_day=int((os.getenv("WEEKLY_REPORT_DAY") or "1").strip()),
+        weekly_report_day=int((_getenv("WEEKLY_REPORT_DAY") or "1").strip()),
         weekly_report_time=_time("WEEKLY_REPORT_TIME", "09:00"),
         morning_brief=_bool("MORNING_BRIEF", True),
         morning_brief_time=_time("MORNING_BRIEF_TIME", "09:00"),
-        morning_brief_name=(os.getenv("MORNING_BRIEF_NAME") or "").strip() or None,
+        morning_brief_name=(_getenv("MORNING_BRIEF_NAME") or "").strip() or None,
         icloud_email=icloud[0] if all(icloud) else None,
         icloud_password=icloud[1] if all(icloud) else None,
-        icloud_calendar=(os.getenv("ICLOUD_CALENDAR") or "Yordamchi").strip(),
-        context_max_messages=int(os.getenv("CONTEXT_MAX_MESSAGES") or 1000),
+        icloud_calendar=(_getenv("ICLOUD_CALENDAR") or "Yordamchi").strip(),
+        context_max_messages=int(_getenv("CONTEXT_MAX_MESSAGES") or 1000),
         transcribe_chat_voice=_bool("TRANSCRIBE_CHAT_VOICE", True),
-        auto_send_minutes=int((os.getenv("AUTO_SEND_MINUTES") or "1").strip()),
-        backfill_limit=int(os.getenv("BACKFILL_LIMIT") or 300),
-        backfill_voice_limit=int(os.getenv("BACKFILL_VOICE_LIMIT") or 30),
-        profile_update_every=int(os.getenv("PROFILE_UPDATE_EVERY") or 20),
-        max_files_per_summary=int(os.getenv("MAX_FILES_PER_SUMMARY") or 5),
+        auto_send_minutes=int((_getenv("AUTO_SEND_MINUTES") or "1").strip()),
+        backfill_limit=int(_getenv("BACKFILL_LIMIT") or 300),
+        backfill_voice_limit=int(_getenv("BACKFILL_VOICE_LIMIT") or 30),
+        profile_update_every=int(_getenv("PROFILE_UPDATE_EVERY") or 20),
+        max_files_per_summary=int(_getenv("MAX_FILES_PER_SUMMARY") or 5),
         auto_reply=_choice("AUTO_REPLY", "auto", {"off", "preview", "auto"}),
-        auto_reply_wait_seconds=max(0, int(os.getenv("AUTO_REPLY_WAIT_SECONDS") or 60)),
-        owner_takeover_minutes=max(0, int(os.getenv("OWNER_TAKEOVER_MINUTES") or 15)),
-        style_samples_count=max(0, int(os.getenv("STYLE_SAMPLES") or 30)),
+        auto_reply_wait_seconds=max(0, int(_getenv("AUTO_REPLY_WAIT_SECONDS") or 60)),
+        owner_takeover_minutes=max(0, int(_getenv("OWNER_TAKEOVER_MINUTES") or 15)),
+        style_samples_count=max(0, int(_getenv("STYLE_SAMPLES") or 30)),
         human_typing=_bool("HUMAN_TYPING", True),
         prayer_reminders=_bool("PRAYER_REMINDERS", True),
         prayer_list=_prayer_list(),
-        prayer_remind_before=int(os.getenv("PRAYER_REMIND_BEFORE_MINUTES") or 0),
+        prayer_remind_before=int(_getenv("PRAYER_REMIND_BEFORE_MINUTES") or 0),
         ramadan_reminders=_bool("RAMADAN_REMINDERS", True),
-        suhoor_remind_before=int(os.getenv("SAHARLIK_REMIND_BEFORE_MINUTES") or 30),
-        iftar_remind_before=int(os.getenv("IFTORLIK_REMIND_BEFORE_MINUTES") or 10),
+        suhoor_remind_before=int(_getenv("SAHARLIK_REMIND_BEFORE_MINUTES") or 30),
+        iftar_remind_before=int(_getenv("IFTORLIK_REMIND_BEFORE_MINUTES") or 10),
         ramadan_start=_date("RAMADAN_START"),
         stt_provider=stt_provider,
         gemini_api_key=gemini_key,
-        gemini_stt_model=(os.getenv("GEMINI_STT_MODEL") or "gemini-flash-lite-latest").strip(),
-        gemini_listen_model=(os.getenv("GEMINI_LISTEN_MODEL") or "gemini-helium").strip(),
-        gemini_transcribe_model=(os.getenv("GEMINI_TRANSCRIBE_MODEL") or "gemini-transcribe-1").strip(),
-        instagram_token=clean_token(os.getenv("INSTAGRAM_ACCESS_TOKEN") or "") or None,
-        instagram_username=(os.getenv("INSTAGRAM_USERNAME") or "").strip() or None,
+        gemini_stt_model=(_getenv("GEMINI_STT_MODEL") or "gemini-flash-lite-latest").strip(),
+        gemini_listen_model=(_getenv("GEMINI_LISTEN_MODEL") or "gemini-helium").strip(),
+        gemini_transcribe_model=(_getenv("GEMINI_TRANSCRIBE_MODEL") or "gemini-transcribe-1").strip(),
+        instagram_token=clean_token(_getenv("INSTAGRAM_ACCESS_TOKEN") or "") or None,
+        instagram_username=(_getenv("INSTAGRAM_USERNAME") or "").strip() or None,
         montage_music=_bool("MONTAGE_MUSIC", True),
         public_base_url=_public_base_url(),
-        media_port=int((os.getenv("PORT") or "8080").strip()),
+        media_port=int((_getenv("PORT") or "8080").strip()),
     )

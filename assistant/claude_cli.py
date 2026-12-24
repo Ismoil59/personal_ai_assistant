@@ -24,6 +24,7 @@ ISOLATION_SETTINGS = {"disableAllHooks": True}
 _DROP_PREFIXES = ("ANTHROPIC_",)
 _DROP_NAMES = {
     "TELEGRAM_BOT_TOKEN", "BOT_TOKEN", "TELEGRAM_API_HASH", "ELEVENLABS_API_KEY", "GEMINI_API_KEY",
+    "TELEGRAM_SESSION", "TELEGRAM_PHONE", "INSTAGRAM_ACCESS_TOKEN",
     "ICLOUD_APP_PASSWORD", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX",
     "CLAUDE_CODE_USE_FOUNDRY", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SIMPLE",
 }
@@ -63,9 +64,13 @@ def find_claude(configured: str | None = None) -> str | None:
     return None
 
 
+def _private(name: str) -> bool:
+    name = name.rpartition("__")[2]  # RAMZIDDIN__TELEGRAM_SESSION -> TELEGRAM_SESSION
+    return name.startswith(_DROP_PREFIXES) or name in _DROP_NAMES
+
+
 def build_env(oauth_token: str | None) -> dict[str, str]:
-    env = {k: v for k, v in os.environ.items()
-           if not k.startswith(_DROP_PREFIXES) and k not in _DROP_NAMES}
+    env = {k: v for k, v in os.environ.items() if not _private(k)}
     env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
     env["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] = "1"
     env["DISABLE_AUTOUPDATER"] = "1"
