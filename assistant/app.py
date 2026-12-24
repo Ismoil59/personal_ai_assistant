@@ -5,6 +5,7 @@ import asyncio
 import io
 import logging
 import re
+import sys
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -197,6 +198,12 @@ class Assistant(InstagramMixin, MorningMixin, AutoReplyMixin):
 
     async def _connect_user(self):
         if not self.shared_bot:
+            if not (sys.stdin and sys.stdin.isatty()):
+                # Serverda kodni kiritib bo'lmaydi: start() har qayta ishga tushganda egasiga behuda kod yubortirardi
+                await self.user.connect()
+                if await self.user.get_me() is None:
+                    raise AccountError("Telegram seansi yo'q yoki bekor qilingan. Yangi TELEGRAM_SESSION oling: "
+                                       "python -m assistant.session_string")
             await self.user.start(phone=self.s.phone)
             return await self.user.get_me()
         # Bitta akkaunt terminalda kod so'rab, qolganlarini to'xtatib qo'ymasin
